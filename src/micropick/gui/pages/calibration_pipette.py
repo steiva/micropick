@@ -30,7 +30,9 @@ saying Not done, In progress or Done. Dimmed, all its items later, until a tip
 is on - the robot never moves while the disc is being placed:
 
 - Camera over the disc: **Go to the disc**, the camera to the calibration
-  position (the profile's `tip_calib`, set in Robot setup).
+  position (the profile's `tip_calib`, set in Robot setup), the tip raised
+  first and kept at the travel height, the position's Z not used: the tip
+  goes down only once the crosshair is found.
 - Disc in the picture: **Yes, calibrate**, the disc confirmed and at once
   the calibration.
 - Find the tip: the automatic routine, about 30 s, a bar that only turns -
@@ -873,9 +875,12 @@ class TipCalibrationBlock(QObject):
             standin = bool(getattr(detector, "is_standin", False))
             if standin:
                 log(STANDIN_NOTE)
-            log(f"driving to {POSITION_NAME} "
-                f"{tuple(round(v, 2) for v in stored)}")
-            motion.tip_to(stored[:2], stored[2], log=log)
+            # The camera over the disc, the tip up at the travel height: its
+            # stored Z is not used. The tip goes down only in the routine,
+            # once the upper camera has found the crosshair, beside it.
+            log(f"camera to {POSITION_NAME} "
+                f"({stored[0]:.2f}, {stored[1]:.2f}), the tip up")
+            motion.camera_to(stored[:2], log=log)
             wait(self.disc_requested, "waiting for you: check the disc, "
                  "then Yes, calibrate")
             time.sleep(0.5)
