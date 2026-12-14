@@ -8,6 +8,13 @@ Versions follow `MAJOR.MINOR.PATCH`: the first number changes when a
 profile or a way of working has to change, the second for new features,
 the third for fixes.
 
+## 1.2.1 - 2026-12-14
+
+- Tip step, Go to the disc: the tip is raised and the camera goes over the
+  disc at the travel height. Before, a calibration position saved with the
+  tip down sent the tip down beside the disc before the crosshair was found.
+  The tip now goes down only during the calibration, beside the crosshair.
+
 ## 1.2.0 - 2026-11-13
 
 - Liquid handling's Plan, A point: a click on the picture moves the camera,
