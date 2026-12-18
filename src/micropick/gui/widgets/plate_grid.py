@@ -121,6 +121,7 @@ class PlateGrid(QWidget):
         self._counts: dict[str, int] = {}
         self._current: str | None = None
         self._trash: str | None = None
+        self._ringed: set[str] = set()
         self._hover: str | None = None
         self._press: QPointF | None = None
         self._band: QRectF | None = None
@@ -177,6 +178,12 @@ class PlateGrid(QWidget):
     def set_used(self, names) -> None:
         """A rack's tips taken and not put back."""
         self._used = set(names)
+        self.update()
+
+    def set_ringed(self, names) -> None:
+        """Wells ringed as the current one is: a layout's group under the
+        mouse."""
+        self._ringed = set(names)
         self.update()
 
     def set_trash(self, name: str | None) -> None:
@@ -493,7 +500,7 @@ class PlateGrid(QWidget):
             painter.drawRoundedRect(rect, radius, radius)
             if name == self._trash:
                 self._paint_trash(painter, rect, radius, filled=color != empty)
-            if name == self._current:
+            if name == self._current or name in self._ringed:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(ring, max(1.5, cell * 0.08)))
                 painter.drawRoundedRect(rect.adjusted(-1, -1, 1, 1), radius,

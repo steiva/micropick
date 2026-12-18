@@ -643,6 +643,17 @@ by the engine and notebooks. The plan is saved as it is edited into
 `outputs/liquid/current.json`; the next start keeps only its trash and what a
 tip holds.
 
+A **layout** (`core.plate_layout`: xlsx through openpyxl, or csv) is a table in the
+plate's exact shape, headers included, a group's name in each well; another size is
+refused, never laid in a corner. It is the session's, for that labware id
+(`Session.plate_layout`), in memory only; a plan keeps wells, never groups. Loading
+it (`widgets.plate_layout.LayoutButton`) chooses nothing in Liquid: `GroupList`, in
+the room left of the plate (`PlateWithGroups`, the plate not moved where there is
+room), toggles a group's wells as a row letter does, hidden where one well is asked.
+On Auto pick's Plan it replaces the plan (one undo), groups not used, the count the
+Cuboids field's. The trash's well has the trash icon on the Plan's and Run's plates
+(`PlateGrid.set_trash`). A step deleted opens the one in its place.
+
 Each step but Wait and Wait for me compiles to a `core.liquid.Program`
 (`compile_step`), and `workflows.liquid_plan.run_plan` runs them through the
 engine (`workflows.liquid.run`), whose rules stay as they were: refill (to the

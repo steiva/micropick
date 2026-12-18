@@ -27,6 +27,7 @@ from micropick.gui.pages import liquid_plan as page_module       # noqa: E402
 from micropick.gui.widgets import points_card as points_card_module  # noqa: E402
 from micropick.gui.shell import MainWindow                       # noqa: E402
 from micropick.gui.theme import COLORS                           # noqa: E402
+from micropick.gui.widgets import plate_layout as layout_module   # noqa: E402
 from micropick.gui.widgets.step_list import MIME                 # noqa: E402
 
 PLATE = "corning_96_wellplate_360ul_flat"
@@ -1974,3 +1975,72 @@ def test_the_trash_well_is_marked_on_its_plate_only(app, page):
     assert page.plate._trash == "H12"
     _choose_plate(page, 2)
     assert page.plate._trash is None
+
+
+# -- a layout from a file ---------------------------------------------------
+
+def _layout_file(tmp_path, wells):
+    """A 96-well table: `wells` is well -> group."""
+    rows = [",".join(["", *map(str, range(1, 13))])]
+    rows += [",".join([r, *(wells.get(f"{r}{c}", "") for c in range(1, 13))])
+             for r in "ABCDEFGH"]
+    path = tmp_path / "layout.csv"
+    path.write_text("\n".join(rows), encoding="utf-8")
+    return path
+
+
+def test_a_layouts_groups_put_their_wells_in_and_out(app, tmp_path, page):
+    page.add_step("move_liquid")
+    page._select("dest")
+    _choose_plate(page, 5)
+    page.layout_button.load(_layout_file(
+        tmp_path, {"B7": "Drug", "G2": "Drug", "C3": "Control"}))
+    assert page.plan.steps[0].dest.empty            # loading chooses nothing
+    rows = page.groups.rows
+    assert list(rows) == ["Control", "Drug"] and page.groups.isVisible()
+
+    rows["Drug"].click()
+    assert page.plan.steps[0].dest.wells == ["B7", "G2"]
+    assert rows["Drug"].isChecked() and not rows["Control"].isChecked()
+    rows["Control"].click()
+    assert page.plan.steps[0].dest.wells == ["B7", "C3", "G2"]
+    page.undo()
+    assert page.plan.steps[0].dest.wells == ["B7", "G2"]
+    rows["Drug"].click()
+    assert page.plan.steps[0].dest.empty and not rows["Drug"].isChecked()
+    page.undo()
+
+    page.add_step("move_liquid")
+    page._select("dest")
+    assert rows["Drug"].dots.steps == [(page.plan.steps[0].color, True)]
+    _choose_plate(page, 2)
+    assert page.groups.isHidden()
+
+
+def test_a_layout_of_another_plate_is_refused(app, tmp_path, page,
+                                              monkeypatch):
+    toasts = []
+    monkeypatch.setattr(layout_module, "show_toast",
+                        lambda _host, text, **_kind: toasts.append(text))
+    page.add_step("move_liquid")
+    _choose_plate(page, 2)
+    page.layout_button.load(_layout_file(tmp_path, {"A1": "x"}))
+    assert toasts == ["The file is 8 × 12, the plate is 2 × 3."]
+    assert page.groups.isHidden()
+
+
+def test_a_layout_is_shared_with_auto_picks_plan(app, window, tmp_path, page):
+    page.add_step("move_liquid")
+    _choose_plate(page, 5)
+    page.layout_button.load(_layout_file(tmp_path, {"B7": "x", "G2": "y"}))
+    auto = window.pages["routine"]
+    auto._choose_slot(5)
+    auto.layout_button._show_use()
+    assert auto.layout_button.use_action.text() == 'Use "layout.csv"'
+    auto.plate.set_plan({"A1": 1})
+    auto.plate.set_count(4)
+    auto._refresh()
+    auto.layout_button.use_action.trigger()
+    assert auto.plan() == {"B7": 4, "G2": 4}
+    auto.plate.undo()
+    assert auto.plan() == {"A1": 1}

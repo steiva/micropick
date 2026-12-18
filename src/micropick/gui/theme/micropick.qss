@@ -286,6 +286,15 @@ QPushButton#trashRow[missing="true"] {
     border-color: @warn;
 }
 QLabel#trashAction { color: @accent; }
+QPushButton#groupRow {
+    background: @card;
+    border: 1px solid @card-border;
+    border-radius: 8px;
+    padding: 0;
+}
+QPushButton#groupRow:hover { background: @hover; }
+QPushButton#groupRow:checked { background: @selected-bg; border-color: @accent; }
+QLabel#groupCount { color: @text-2; }
 QPushButton#addStep {
     background: transparent;
     border: 1px dashed @control-border;

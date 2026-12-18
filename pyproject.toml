@@ -7,6 +7,7 @@ license = { text = "MIT" }
 dependencies = [
     "numpy>=1.24",
     "opencv-python>=4.8",
+    "openpyxl>=3.1",
     "pandas>=2.0",
     "pydantic>=2.5",
     "requests>=2.31",

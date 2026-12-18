@@ -2690,3 +2690,10 @@ From `docs/dev/agents/gui-audit-2026-11-11.md`, section 5, with what the fixes
   start: Home says "The setup could not be read: positions.json.", the tiles
   and Robot setup are gray, Save report and Start with an empty setup work,
   and the old profile is a dated zip beside the new one (GUI-13).
+
+- [ ] **A layout from Excel.**
+  On Liquid's Plan, Put into, choose the 384-well plate, Layout, Load from
+  file…, `Documents\micropick\layout 2026-12-17.xlsx`: seven groups left of the
+  plate, 72 wells. A click on Group 1 chooses its 11 wells, a step with them
+  shows its dot. With the file still open in Excel it loads, or one sentence
+  says to close it. Save blank table… opens in Excel, and filled in it loads.

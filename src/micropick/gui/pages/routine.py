@@ -42,6 +42,10 @@ Picking done's **Choose plan** (`Session.plan_chosen`) puts the plan the
 run filled back on screen, not in use: Use this plan makes it again with
 nothing filled.
 
+**Layout** loads a table in the plate's shape (`core.plate_layout`): every
+well filled in is planned, its group not used, in place of the plan on
+screen, as one undo.
+
 Ctrl+Z / Ctrl+Y undo and redo a change of the plan, Ctrl+A chooses every
 well.
 """
@@ -71,6 +75,7 @@ from ..theme.icons import icon
 from ..widgets.banner import Banner
 from ..widgets.mini_deck import DeckTile, MiniDeckDropdown
 from ..widgets.plate_grid import PlateGrid, PlateTools
+from ..widgets.plate_layout import LayoutButton
 from ..widgets.slot_chooser import SlotChooser
 from ..widgets.toast import show_toast
 from ..shown import when_shown
@@ -149,6 +154,10 @@ class RoutinePage(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.dropdown)
         top.addStretch(1)
+        self.layout_button = LayoutButton(session, self._layout_plate, self,
+                                          reuse=True)
+        self.layout_button.loaded.connect(self._layout_loaded)
+        top.addWidget(self.layout_button)
         top.addWidget(self.tools)
         left.addLayout(top)
         self.no_plate = Banner(NO_PLATE, tone="warn", parent=self)
@@ -427,6 +436,20 @@ class RoutinePage(QWidget):
         """The plan on screen: the wells planned, each with its count."""
         return self.plate.plan
 
+    def _layout_plate(self) -> tuple | None:
+        """The plate on the grid, as `LayoutButton` asks for it."""
+        plate = self.destination
+        return (None if plate is None
+                else (str(plate.slot), plate.ordering, plate.load_name))
+
+    def _layout_loaded(self, layout) -> None:
+        """The layout's wells, whatever their group, are the plan, each with
+        the count in the Cuboids field. One undo."""
+        text = self.cuboids.text()
+        count = int(text) if text.isdigit() and int(text) else \
+            self.plate.new_count
+        self.plate.set_plan(dict.fromkeys(layout.wells, count))
+
     def _count_typed(self, text: str) -> None:
         if text.isdigit() and 1 <= int(text) <= MAX_COUNT:
             self.plate.set_count(int(text))
@@ -672,7 +695,8 @@ class RoutinePage(QWidget):
         in_use = self._in_use()
         editable = has_plate and not in_use
         self.no_plate.setVisible(not self.session.plates())
-        for widget in (self.plate, self.tools, self.cuboids,
+        for widget in (self.plate, self.tools, self.layout_button,
+                       self.cuboids,
                        self.template_tile, self.new_tile, self.template_box,
                        *self.order_tiles.values()):
             widget.setEnabled(editable)

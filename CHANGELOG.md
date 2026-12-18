@@ -10,6 +10,12 @@ the third for fixes.
 
 ## Unreleased
 
+- **Layout**, on Liquid handling's Plan and Auto pick's Plan: the wells come
+  from an Excel or CSV table in the shape of the plate, with the name of a
+  group in each well used. Liquid handling lists the groups left of the
+  plate: a click takes a group's wells, and a dot shows the steps that have
+  them. Auto pick plans every well filled in. Save blank table… makes the
+  empty table for the plate. A table of another size is refused.
 - Liquid handling, one source into many wells: the tip is filled whole only
   while the wells still to do need that much. With two wells of 20 µl left it
   draws 40 µl, not 200, so a source filled with just enough does not run dry.

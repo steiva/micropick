@@ -15,7 +15,10 @@ comes before Put into. A step's sections are `sections`.
 left area, the place choice; the plate from the `MiniDeckDropdown`,
 its wells clicked, the wells of other steps dim, and under it the rule of how
 sources pair with destinations (`core.liquid_plan.pairing`), warn-colored with
-what would work. A plate not measured shows a warning with **Measure now**
+what would work. **Layout** loads a table of groups for the plate
+(`core.plate_layout`); its groups are listed left of the plate
+(`widgets.plate_layout`), a click taking a group's wells in or out, and the
+steps that have it marked. Loading chooses nothing. A plate not measured shows a warning with **Measure now**
 and **Use anyway**: it is not blocked, the robot then uses the plate's
 drawing. For Amount, Extras, How, a Wait and a Wait for me, their fields
 (`widgets.plan_forms`) in the middle of the room
@@ -122,6 +125,8 @@ from ..widgets.mini_deck import DeckTile, MiniDeckDropdown
 from ..widgets.plan_forms import (AmountForm, ExtrasForm, HowForm, MessageForm,
                                   WaitForm, uses_height)
 from ..widgets.plate_grid import PlateGrid
+from ..widgets.plate_layout import (GroupList, LayoutButton,
+                                    PlateWithGroups)
 from ..widgets.points_card import PointsCard
 from ..widgets.step_list import StepList
 from ..widgets.toast import show_toast
@@ -601,7 +606,10 @@ class LiquidPlanPage(QWidget):
                                              self._select_all, self)
         self.clear_button = tool_button("Clear", None,
                                         lambda: self.plate.clear(), self)
-        for button in (self.undo_button, self.redo_button,
+        self.layout_button = LayoutButton(self.session, self._layout_plate,
+                                          self)
+        self.layout_button.loaded.connect(lambda _l: self._show_left())
+        for button in (self.layout_button, self.undo_button, self.redo_button,
                        self.select_all_button, self.clear_button):
             tools.addWidget(button)
         column.addLayout(tools)
@@ -620,7 +628,11 @@ class LiquidPlanPage(QWidget):
 
         self.plate = PlateGrid(parent=box)
         self.plate.selection_changed.connect(self._wells_chosen)
-        column.addWidget(self.plate, 1)
+        self.groups = GroupList(box)
+        self.groups.clicked.connect(self.plate.toggle)
+        self.groups.hovered.connect(self.plate.set_ringed)
+        self.plate_box = PlateWithGroups(self.plate, self.groups, box)
+        column.addWidget(self.plate_box, 1)
         self.rule = QLabel(box)
         self.rule.setObjectName("planRule")
         self.rule.setWordWrap(True)
@@ -1403,6 +1415,32 @@ class LiquidPlanPage(QWidget):
                                           wells=ordered))
         self._commit(plan)
 
+    def _layout_plate(self) -> tuple | None:
+        """The plate on the grid, as `LayoutButton` asks for it."""
+        slot = self._shown_slot()
+        held = self._plates().get(slot)
+        return (None if held is None
+                else (slot, held[1].ordering, held[0].load_name))
+
+    def _show_groups(self, slot: str | None) -> None:
+        """The groups of the layout loaded for the plate shown, where more
+        than one well is asked for."""
+        layout = (self.session.plate_layout(slot)
+                  if slot is not None and self.section not in ONE_WELL
+                  else None)
+        self.plate_box.set_groups_shown(layout is not None)
+        if layout is None:
+            self.plate.set_ringed(())
+            return
+        self.groups.show_layout(layout)
+        self.groups.setEnabled(not self._locked)
+        steps = [(step.color, {
+            well for role, place in places(step)
+            if place.kind == "wells" and place.slot == slot
+            and (step.id, role) != (self.open_id, self.section)
+            for well in place.wells}) for step in self.plan.steps]
+        self.groups.show_state(self.plate.selection, steps)
+
     def _select_all(self) -> None:
         if self.left.currentWidget() is self.question and (
                 self.section not in ONE_WELL) and not self._locked:
@@ -1513,6 +1551,8 @@ class LiquidPlanPage(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        # Narrow, the room is the plate's name and slot.
+        self.facts.setVisible(self.width() >= WIDE_PX)
         self._lay_out_points()
 
     def _use_point(self, name: str) -> None:
@@ -1854,6 +1894,8 @@ class LiquidPlanPage(QWidget):
         self.select_all_button.setEnabled(can_edit
                                           and section not in ONE_WELL)
         self.clear_button.setEnabled(can_edit and bool(self.plate.selection))
+        self.layout_button.setEnabled(can_edit and section not in ONE_WELL)
+        self._show_groups(slot)
 
         rule = pairing(step) if section in ("source", "dest") else None
         warn = rule is not None and not rule.allowed

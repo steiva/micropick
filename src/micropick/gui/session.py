@@ -52,6 +52,7 @@ from ..config.schema import (CALIBRATION_MODULE,  # noqa: E402
                              PickingConfig, WellCenter,
                              ProfileMeta)
 from ..core.liquid_plan import LiquidPlan, SPOT_PREFIX  # noqa: E402
+from ..core.plate_layout import PlateLayout  # noqa: E402
 from ..hardware import devices as camera_devices   # noqa: E402
 from ..hardware import labware                      # noqa: E402
 from ..hardware import robot_clock                  # noqa: E402
@@ -494,6 +495,7 @@ class Session(QObject):
         # key -> the robot session it was confirmed in.
         self._confirmed: dict[str, str | None] = {}
         self._chosen_plate: ChosenPlate | None = None
+        self._plate_layouts: dict[str, PlateLayout] = {}   # by labware id
         # When the robot was last homed from here (`home`), UTC: a tip
         # calibration measured before it is to do again.
         self.homed_at: datetime | None = None
@@ -558,6 +560,21 @@ class Session(QObject):
         self._chosen_plate = ChosenPlate(slot, entry.load_name,
                                          entry.labware_id)
         self.confirm(_CHOSEN_PLATE)
+
+    # -- plate layouts -------------------------------------------------------
+    #
+    # Read from a file, in memory only, for the very plate it was loaded on:
+    # one moved or taken off has another labware id.
+
+    def plate_layout(self, slot) -> PlateLayout | None:
+        state = self.run_state
+        entry = state.labware.get(str(slot)) if state is not None else None
+        return (self._plate_layouts.get(entry.labware_id)
+                if entry is not None else None)
+
+    def set_plate_layout(self, slot, layout: PlateLayout) -> None:
+        entry = self.run_state.labware[str(slot)]
+        self._plate_layouts[entry.labware_id] = layout
 
     # -- memo points ---------------------------------------------------------
 

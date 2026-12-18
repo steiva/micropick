@@ -126,6 +126,14 @@ The measured center of a plate's wells, one per slot and plate type. Measuring i
 Which wells of a plate get cuboids, how many each, and in what order.
 _Avoid_: routine (on screen), program
 
+**Layout**:
+Which wells of a plate belong to which group, read from a table in the plate's shape. Kept for the plate it was loaded on until the plate goes or the program closes; a plan keeps only the wells chosen from it.
+_Avoid_: plate map, scheme
+
+**Group**:
+Wells of a layout that carry the same name, such as one treatment.
+_Avoid_: condition, set
+
 **Liquid plan**:
 An ordered list of plan steps, with one trash for all of them.
 _Avoid_: program (on screen), protocol
