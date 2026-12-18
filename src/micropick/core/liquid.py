@@ -40,6 +40,9 @@ dispenses that follow it, and otherwise tops the tip up to its volume rather
 than adding the whole volume to what is left (`aspirate_volume`). So "Refill
 to 200 µl from the reservoir, dispense 50 µl into each well" fills four
 wells per trip, and goes back to the reservoir only when the tip runs short.
+It draws no more than the wells still to do take (`still_needed`): with two of
+them left it fills to 100 µl, not 200, since a source filled with just enough
+has no more to give and the tip would draw air.
 From each well of the group, or the same place as before, an aspirate takes
 its volume every time whatever the switch says: that is taking liquid out
 of every well - washing - where skipping one would leave a well unwashed.
@@ -82,7 +85,8 @@ __all__ = ["LEVELS", "MEASURED_BOTTOM", "LEVEL_NAMES", "KINDS", "ACTIONS", "Loca
            "MoveTo", "Mix", "BlowOut", "Wait", "Pause", "Step", "Group",
            "Program", "ProgramError", "ordered_wells", "describe",
            "describe_location", "new_step", "GROUP_COLOURS",
-           "needed_after", "aspirate_volume", "refills", "empties_now",
+           "needed_after", "still_needed", "aspirate_volume", "refills",
+           "empties_now",
            "TIP_UL", "write_atomic"]
 
 # The robot's own well origins; the same as workflows.motion.WELL_LEVELS,
@@ -171,8 +175,8 @@ def _flow():
 
 class Aspirate(_Model):
     """`refill`: skipped while the tip holds enough for the dispenses that
-    follow, else the tip is topped up to `volume_ul`. See "What the tip
-    holds".
+    follow, else the tip is topped up to `volume_ul`, or to what the wells
+    still to do take when that is less. See "What the tip holds".
 
     `slow_rise`: after drawing the tip goes up slowly, one move with a speed
     (`Motion.rise_slowly`), so the liquid leaving with the tip does not pull
@@ -357,16 +361,37 @@ def refills(step) -> bool:
             and step.location.kind in ("well", "point"))
 
 
-def aspirate_volume(step, steps: list, index: int, in_tip: float) -> float:
+def still_needed(steps: list, index: int, wells_left: int) -> float | None:
+    """What the dispenses from step `index` to the end of the group take,
+    with `wells_left` wells to do, the one in hand included. None when one of
+    them dispenses everything, or none dispenses at all: then there is no
+    such amount."""
+    total, dispensed = 0.0, False
+    for i, step in enumerate(steps):
+        if step.action == "dispense":
+            if step.volume_ul is None or step.auto_empty:
+                return None
+            # One before the aspirate is done already in the well in hand.
+            total += step.volume_ul * (wells_left - (i < index))
+            dispensed = True
+    return total if dispensed else None
+
+
+def aspirate_volume(step, steps: list, index: int, in_tip: float,
+                    wells_left: int) -> float:
     """How much the aspirate `step`, at `index` of `steps`, takes with
-    `in_tip` µl already in the tip: its volume, or for a refill nothing while
-    the tip holds enough and else what tops it up to its volume."""
+    `in_tip` µl already in the tip and `wells_left` wells of the group to do,
+    the one in hand included: its volume, or for a refill nothing while the
+    tip holds enough and else what tops it up to its volume, or to what those
+    wells take when that is less."""
     if not refills(step):
         return step.volume_ul
     need = needed_after(steps, index)
     if need is not None and in_tip >= need - VOLUME_TOL:
         return 0.0
-    return max(0.0, step.volume_ul - in_tip)
+    left = still_needed(steps, index, wells_left)
+    fill = step.volume_ul if left is None else min(step.volume_ul, left)
+    return max(0.0, fill - in_tip)
 
 
 def empties_now(steps: list, index: int, in_tip: float, tip_ul: float,

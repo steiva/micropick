@@ -1432,23 +1432,24 @@ def _one_to_four(app, page):
     _click(app, page, "B1", "B2", "B3", "B4")
 
 
-def test_try_once_does_the_first_well_and_leaves_the_tip_there(app, window,
-                                                               page, toasts):
+def test_try_once_does_the_first_well_and_raises_the_tip(app, window, page,
+                                                         toasts):
     _one_to_four(app, page)
     assert page.plan.trash is None                 # not needed to try
     _free(app, window, page)
     page.try_button.click()
     assert toasts == ["Step 1: trying on the first well."]
     assert _until(app, lambda: len(toasts) == 2)
-    assert toasts[1] == "Done. The tip holds 150 µl."
+    assert toasts[1] == "Done. The tip is empty."
     calls = window.session.robot.calls
-    assert [c[2:4] for c in calls if c[0] == "aspirate"] == [("A1", 200)]
+    assert [c[2:4] for c in calls if c[0] == "aspirate"] == [("A1", 50)]
     assert [c[2:4] for c in calls if c[0] == "dispense"] == [("B1", 50)]
-    assert calls[-1][0] == "dispense"              # nothing after: no raise
-    assert window.session.in_tip == 150
-    assert "150 µl" in window.pages["liquid"].tip_line.text()
-    # Tried again, the tip's count goes on from there.
+    z = window.session.robot.get_position(verbose=False)[0]["z"]
+    assert z >= window.session.motion.travel_z - 0.1    # raised after
+    assert window.session.in_tip == 0
+    # With something in the tip already, the count goes on from there.
     _free(app, window, page)
+    window.session.set_in_tip(150)
     page.try_button.click()
     assert _until(app, lambda: len(toasts) == 4)
     assert toasts[3] == "Done. The tip holds 100 µl."

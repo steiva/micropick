@@ -8,6 +8,14 @@ Versions follow `MAJOR.MINOR.PATCH`: the first number changes when a
 profile or a way of working has to change, the second for new features,
 the third for fixes.
 
+## Unreleased
+
+- Liquid handling, one source into many wells: the tip is filled whole only
+  while the wells still to do need that much. With two wells of 20 µl left it
+  draws 40 µl, not 200, so a source filled with just enough does not run dry.
+- Liquid handling, Try once: draws only what its one well needs, and raises
+  the tip out of the well when it is done.
+
 ## 1.2.1 - 2026-12-14
 
 - Tip step, Go to the disc: the tip is raised and the camera goes over the

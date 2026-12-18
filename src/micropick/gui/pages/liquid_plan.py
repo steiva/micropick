@@ -61,7 +61,7 @@ plans, on by default, keeps the choice in the profile for new plans
 is named and saved first. The chooser stays open until Done, for the height.
 
 Try once runs the open step on its first well, through the page's panel, and
-leaves the tip where the step put it. A short job and not a run: Esc stops it
+raises the tip to the travel height after it. A short job and not a run: Esc stops it
 and it does not lock the plan. It is gray while the robot is busy and while the
 one place of a Mix, a Blow out or a Move the tip is not chosen (`_unplaced`),
 that sentence its tooltip. Any other step with a problem is refused with its

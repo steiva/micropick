@@ -2204,9 +2204,13 @@ at the compile step (`core.liquid_plan`); one on screen only, at the pages.
 
 - [ ] **Try once.**
   An open step, Try once: "Step 1: trying on the first well.", the robot does
-  its first well only, no blow-out first, and the tip stays where the step put
-  it; the toast says what the tip holds. With no trash set, a step going into
+  its first well only, drawing for that well alone, no blow-out first, and
+  the tip then goes up to the travel height; the toast says what the tip holds. With no trash set, a step going into
   the trash is refused with "Set the trash to try this step." and nothing moves.
+
+- [ ] **The last refill takes only what is needed.**
+  One source into 12 wells, 20 µl each, with a 200 µl tip: the first trip
+  draws 200 µl, the second 40 µl, and the tip ends empty.
 
 - [ ] **Pause, Stop run, Continue.**
   During a step, Pause: the robot stops after the current command, PAUSED, the

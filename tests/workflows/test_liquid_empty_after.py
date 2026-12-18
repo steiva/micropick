@@ -19,12 +19,12 @@ TRASH = Location(kind="well", slot="2", load_name="res", well="A1")
 SOURCE = Location(kind="well", slot="3", load_name="res", well="A1")
 
 
-def _refill_chain(*, empty_after=True, trash=TRASH) -> Program:
-    """Three wells of 50 µl from a 200 µl refill: 50 µl left at the end."""
+def _chain(*, empty_after=True, trash=TRASH) -> Program:
+    """Three wells, each drawing 60 µl and getting 50: 30 µl left at the end."""
     return Program(trash=trash, groups=[Group(
         name="g", slot="5", load_name="plate", wells=["A1", "A2", "B1"],
         empty_after=empty_after,
-        steps=[Aspirate(volume_ul=200, location=SOURCE),
+        steps=[Aspirate(volume_ul=60, location=SOURCE, refill=False),
                Dispense(volume_ul=50)])])
 
 
@@ -35,21 +35,21 @@ def _at_trash(robot) -> list:
 
 def test_what_is_left_goes_to_the_trash_once_after_the_last_well():
     robot, state = MockRobot(), LiquidState()
-    liquid.run(Motion(robot), _refill_chain(), PLATES, {}, state)
+    liquid.run(Motion(robot), _chain(), PLATES, {}, state)
     assert state.in_tip == 0.0
-    # 50 µl, the blow out, and the shake's own 10 µl in and out.
+    # 30 µl, the blow out, and the shake's own 10 µl in and out.
     assert [c[0] for c in _at_trash(robot)] == ["dispense", "blow_out",
                                                "dispense"]
-    assert _at_trash(robot)[0][3] == 50.0
+    assert _at_trash(robot)[0][3] == 30.0
     assert robot.calls.index(_at_trash(robot)[0]) > robot.calls.index(
         ("dispense", "plate-id", "B1", 50.0, 50.0))
 
 
 def test_off_the_tip_keeps_what_is_left():
     robot, state = MockRobot(), LiquidState()
-    liquid.run(Motion(robot), _refill_chain(empty_after=False), PLATES, {},
+    liquid.run(Motion(robot), _chain(empty_after=False), PLATES, {},
                state)
-    assert state.in_tip == 50.0
+    assert state.in_tip == 30.0
     assert _at_trash(robot) == []
 
 
@@ -75,25 +75,25 @@ def test_a_stop_during_it_is_resumed_and_repeats_no_well():
             stop.set()
 
     with pytest.raises(Stopped):
-        liquid.run(motion, _refill_chain(), PLATES, {}, state, stop=stop,
+        liquid.run(motion, _chain(), PLATES, {}, state, stop=stop,
                    log=log)
-    assert state.in_tip == 50.0
+    assert state.in_tip == 30.0
     assert (0, "B1") not in state.done
     assert _at_trash(robot) == []
 
     robot.calls.clear()
     stop.clear()
-    liquid.run(motion, _refill_chain(), PLATES, {}, state, stop=stop)
+    liquid.run(motion, _chain(), PLATES, {}, state, stop=stop)
     assert state.in_tip == 0.0
     assert (0, "B1") in state.done
     assert [c for c in robot.calls if c[0] == "dispense"
             and c[1] == "plate-id"] == []
-    assert _at_trash(robot)[0][3] == 50.0
+    assert _at_trash(robot)[0][3] == 30.0
 
 
 def test_only_the_groups_last_well_empties():
     robot, state = MockRobot(), LiquidState()
-    program = _refill_chain()
+    program = _chain()
     first = program.groups[0].model_copy(update={"empty_after": False,
                                                  "wells": ["A1"]})
     second = program.groups[0].model_copy(update={"wells": ["B2"]})
@@ -104,9 +104,9 @@ def test_only_the_groups_last_well_empties():
 
 
 def test_the_paper_play_through_counts_it():
-    # Off, the 50 µl left does not leave room for the next group's 200 µl.
+    # Off, the 30 µl left does not leave room for the next group's 200 µl.
     def two_groups(empty_after):
-        chain = _refill_chain(empty_after=empty_after).groups[0]
+        chain = _chain(empty_after=empty_after).groups[0]
         again = Group(name="h", slot="5", load_name="plate", wells=["B2"],
                       steps=[Aspirate(volume_ul=200, refill=False)])
         return Program(trash=TRASH, groups=[chain, again])
@@ -119,7 +119,7 @@ def test_the_paper_play_through_counts_it():
 def test_it_needs_a_trash():
     robot = MockRobot()
     with pytest.raises(ValueError, match="trash"):
-        liquid.run(Motion(robot), _refill_chain(trash=None), PLATES, {},
+        liquid.run(Motion(robot), _chain(trash=None), PLATES, {},
                    LiquidState())
     assert robot.calls == []
 

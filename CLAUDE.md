@@ -634,8 +634,9 @@ sentence (`next_reason`). The trash is set once per plan (`LiquidPlan.trash`, a
 there is named and saved first; Use for future plans keeps it in the profile,
 `Session.default_trash`). A run needs it; editing never does, nor does Try once
 unless the step goes there. Try once (`run_plan(only=, first_pair=True)`, through
-`JogPanel.run_job`) does the open step's first well and leaves the tip there: a
-short job, not a run. Templates are as Auto Plan's
+`JogPanel.run_job`) does the open step's first well, drawing for that well
+alone, and then raises the tip to the travel height (a stop leaves it where it is):
+a short job, not a run. Templates are as Auto Plan's
 (`Outputs/templates/liquid-plans/`); a program from before plans is listed gray
 ("Made with an older version"), never opened or converted, and stays readable
 by the engine and notebooks. The plan is saved as it is edited into
@@ -644,8 +645,8 @@ tip holds.
 
 Each step but Wait and Wait for me compiles to a `core.liquid.Program`
 (`compile_step`), and `workflows.liquid_plan.run_plan` runs them through the
-engine (`workflows.liquid.run`), whose rules stay as they were: refill, auto
-empty, the measured bottom, slow rise, pause / stop / resume. Its one addition
+engine (`workflows.liquid.run`), whose rules stay as they were: refill (to the
+full tip, or to what the step's wells still to do take when that is less), auto empty, the measured bottom, slow rise, pause / stop / resume. Its one addition
 is `Group.empty_after`. A step with no wells rides on a stand-in plate that
 never reaches the screen. Start blows the tip out over the trash before the
 first step, automatically and only with nothing done (`PlanState.fresh`);

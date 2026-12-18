@@ -1232,7 +1232,8 @@ go through `Motion.tip_to`, so the travel rules of manual control hold there.
 **What the tip holds is counted, and the program says how much it takes.**
 An aspirate from a source (one fixed well, a saved point) is an auto
 refill: skipped while the tip holds enough for the dispenses after it,
-else a top-up to its volume. From each well of the group it always takes
+else a top-up to its volume, or to what the group's wells still to do take
+when that is less: a source filled with just enough has no more to give. From each well of the group it always takes
 its volume - skipping one would leave a well unwashed. A dispense can be an
 auto empty: everything and a blow out, only when the tip could not take the
 next aspirate, and after the group's last well. Nothing may overfill the

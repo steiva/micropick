@@ -129,20 +129,20 @@ def test_a_stop_before_the_first_well_does_not_blow_out_again():
 
 
 def test_repeat_redoes_the_step_from_its_first_well_with_in_tip_carried():
-    # 180 drawn, 120 used: the 60 left go to A1 the second time, then 180
-    # more for A2.
+    # 60 µl in the tip go to A1 the second time, then 60 more for A2.
     step = MoveLiquid(source=RESERVOIR, dest=_wells("A1", "A2"), volume_ul=60,
                       empty_at_end=False)
     plan = _plan(step)
     robot, state = _run(plan, only=0)
-    assert state.in_tip == 60.0
+    assert state.in_tip == 0.0
     robot.calls.clear()
+    state.in_tip = 60.0
     state.redo(step.id)
     _run(plan, state, robot, only=0)
     assert [c[2] for c in _in_plate(robot)] == ["A1", "A2"]
     assert [c for c in robot.calls if c[0] == "aspirate_in_place"] == [
-        ("aspirate_in_place", 180.0, 10.0)]
-    assert state.in_tip == 120.0
+        ("aspirate_in_place", 60.0, 10.0)]
+    assert state.in_tip == 0.0
     assert state.done == [step.id]
     assert not _blow_outs(robot)
 
@@ -331,23 +331,47 @@ def test_a_wait_after_each_well_holds_each_well():
     assert len(_in_plate(robot)) == 4
 
 
-def test_try_once_does_the_first_pair_and_leaves_the_tip_there():
+def test_try_once_does_the_first_pair_only():
     plan = _plan(MoveLiquid(source=_wells("A1", "B1"),
                             dest=_wells("A2", "B2"), volume_ul=20))
     robot, _ = _run(plan, only=0, first_pair=True)
     assert _in_plate(robot) == [("aspirate", "plate-id", "A1"),
                                 ("dispense", "plate-id", "A2")]
     assert not _blow_outs(robot)
-    assert robot.calls[-1][0] == "dispense"
 
 
-def test_try_once_skips_the_emptying_so_the_tip_says_what_it_holds():
+def test_try_once_raises_the_tip_straight_up_after_it():
+    # A well command leaves the mock's pose alone; a spot does not.
+    robot = MockRobot()
+    motion = Motion(robot)
+    run_plan(motion, _plan(MoveLiquid(source=RESERVOIR, dest=SPOT,
+                                      volume_ul=20)),
+             PLATES, POSITIONS, PlanState(), only=0, first_pair=True)
+    pose = robot.get_position(verbose=False)[0]
+    assert (pose["x"], pose["y"]) == pytest.approx((10, 20), abs=0.1)
+    assert pose["z"] == pytest.approx(motion.travel_z, abs=0.1)
+
+
+def test_try_once_draws_for_its_one_well():
     plan = _plan(MoveLiquid(source=RESERVOIR, dest=_wells("A1", "A2"),
                             volume_ul=50))
     robot, state = _run(plan, only=0, first_pair=True)
-    assert ("aspirate_in_place", 200.0, 10.0) in robot.calls
-    assert state.in_tip == 150.0
+    assert ("aspirate_in_place", 50.0, 10.0) in robot.calls
+    assert state.in_tip == 0.0
     assert not _blow_outs(robot)
+
+
+def test_try_once_stopped_leaves_the_tip_where_it_is():
+    stop, robot = threading.Event(), MockRobot()
+
+    def log(text):
+        if text.startswith("dispense"):
+            stop.set()
+
+    with pytest.raises(Stopped):
+        _run(_plan(_move("A1", "A2")), robot=robot, only=0, first_pair=True,
+             stop=stop, log=log)
+    assert robot.calls[-1][0] == "dispense"
 
 
 def test_try_once_is_not_the_plans_progress():

@@ -49,7 +49,8 @@ Blow out                  the carrier           blow out
 Move the tip              the carrier           move to
 ========================  ====================  =============================
 
-A refill draws the most whole wells that fit in the tip. A tip that mixed
+A refill draws the most whole wells that fit in the tip, and no more than the
+wells still to do. A tip that mixed
 carries the destination's liquid, so with mixing no reserve is kept and each
 well has its own trip. Mixing is at the put speed, in the place put into.
 

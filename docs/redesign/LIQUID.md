@@ -178,7 +178,7 @@ execute. Wait and Wait for me do not compile; the plan runner handles them
 
 | Step | Groups | Steps inside each group |
 |---|---|---|
-| 1 → N wells | one group: the N destination wells | `Aspirate(source, refill=True, volume = largest multiple of V that fits in tip_ul)`, `Dispense(this_well, V)`, then `Mix(this_well)` if *mix_after* |
+| 1 → N wells | one group: the N destination wells | `Aspirate(source, refill=True, volume = largest multiple of V that fits in tip_ul)` (the engine draws no more than the wells still to do take), `Dispense(this_well, V)`, then `Mix(this_well)` if *mix_after* |
 | 1 → N wells with *mix_after* | same | `Aspirate(source, refill=False, V)`, `Dispense(this_well, V)`, `Mix(this_well)`. With mixing the tip carries the destination liquid, so it must not go back to the source holding a reserve (see §11, Q3) |
 | N → N, 1 → 1 well | a group of one destination well each | `Aspirate(fixed source well k, refill=False, V)`, `Dispense(this_well, V)`, mix if on. 1 → 1 takes exactly V, with no refill |
 | N → 1 well, point or spot | one group: the N source wells | `Aspirate(this_well, V)`, `Dispense(fixed dest, V)`, mix in the fixed destination if on |
@@ -741,10 +741,10 @@ StepBar: Deck ✓, Tip ✓, Well center ✓, Plan ✓ (clickable, back to Plan),
   the first destination. It goes through `run_plan(only=index)` with a
   one-well limit (`first_pair=True`, through `do_step`), without the trash
   blow-out.
-- The tip is left where the step put it, as `run_step` does today, so the
-  user can look.
+- It draws only what that one well needs, and then the tip goes straight up
+  to the travel height. A stop leaves it where it is.
 - Toasts: "Step 1: trying on the first well." when it starts and "Done. The
-  tip holds 150 µl." when it ends.
+  tip is empty." when it ends (or "The tip holds 10 µl.").
 - It needs no trash, unless the step itself goes into the trash: then it is
   refused with "Set the trash to try this step." It is refused, with a
   sentence, when the step has a problem. While the one place of a Mix, a Blow

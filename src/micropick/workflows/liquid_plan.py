@@ -50,9 +50,10 @@ out of it, with the step done.
 Try once
 --------
 `first_pair` does the first well of the step's first group with `do_step`,
-not `run`: `run` raises the tip however it ends, and the tip stays where the
-step put it, to be looked at. No trash blow-out and no emptying at the end, so
-what the tip holds can be said; a refill takes what it would in a run. Nothing
+then takes the tip straight up to the travel height (`Motion.rise`), out of
+the well. A stop or a failure leaves it where it is. No trash blow-out and no
+emptying at the end, so what the tip holds can be said; a refill takes what
+this one well needs, not what the whole step would. Nothing
 of it counts as the plan's progress, only what the tip holds. It needs the
 trash only for a step going there (`goes_to_trash`). Refused with a sentence
 as a ValueError.
@@ -253,12 +254,15 @@ def _first_pair(motion: Motion, plan: LiquidPlan, index: int, plates: dict,
     try:
         for si, step in enumerate(group.steps):
             if step.action == "aspirate":
-                amount = aspirate_volume(step, group.steps, si, trying.in_tip)
+                amount = aspirate_volume(step, group.steps, si, trying.in_tip,
+                                         wells_left=1)
                 if amount <= VOLUME_TOL:
                     continue
                 step = step.model_copy(update={"volume_ul": amount})
             do_step(motion, step, group, well, plates, positions, trying,
                     pause=pause, stop=stop, log=log, capacity=plan.tip_ul)
+        gate(pause, stop)
+        motion.rise(log=log)
     finally:
         state.in_tip = trying.in_tip
     return None if _on_carrier(program) else well

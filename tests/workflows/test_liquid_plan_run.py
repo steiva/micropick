@@ -72,16 +72,20 @@ def test_the_blow_out_empties_what_the_tip_held_and_comes_once():
 
 
 def test_in_tip_is_carried_from_step_to_step():
-    # 3 × 60 drawn, 2 × 60 used: 60 stay in the tip into the next step.
+    # Begun with 60 µl in the tip, the first step tops them up to the 120 its
+    # two wells take.
     plan = _plan(
         MoveLiquid(source=RESERVOIR, dest=_wells("A1", "A2"), volume_ul=60,
                    empty_at_end=False),
         MoveLiquid(source=RESERVOIR, dest=_wells("B1"), volume_ul=60))
-    robot, state = _run(plan)
-    assert ("aspirate_in_place", 180.0, 10.0) in robot.calls
-    assert ("aspirate_in_place", 60.0, 10.0) in robot.calls
-    # What the two steps left: 60 µl, emptied at the end of the last.
-    assert ("dispense", "trash-id", "A1", 60.0, 200.0) in robot.calls
+    robot, state = _run(plan, PlanState(in_tip=60.0, cleared=True))
+    assert [c[1] for c in robot.calls if c[0] == "aspirate_in_place"] == [
+        60.0, 60.0]
+    assert state.in_tip == 0.0
+    # More than the first step needs: the rest is emptied after the last.
+    robot, state = _run(plan, PlanState(in_tip=130.0, cleared=True))
+    assert [c[1] for c in robot.calls if c[0] == "aspirate_in_place"] == [60.0]
+    assert ("dispense", "trash-id", "A1", 10.0, 200.0) in robot.calls
     assert state.in_tip == 0.0
 
 
@@ -307,15 +311,11 @@ def test_a_point_that_is_gone_is_said_without_the_programs_words():
     assert found == "There is no saved point 'Gone' in the profile."
 
 
-def test_volumes_are_played_through_all_steps():
-    # The first step leaves 60 µl; the second draws 150 more on top.
+def test_a_step_leaves_nothing_in_the_way_of_the_next():
+    # The first step draws only its 120 µl, so the second's 150 fit.
     first = MoveLiquid(source=RESERVOIR, dest=_wells("A1", "A2"), volume_ul=60,
                        empty_at_end=False)
     second = MoveLiquid(source=RESERVOIR, dest=_wells("B1"), volume_ul=150)
-    assert plan_problems(_plan(first, second), PLATES, POSITIONS) == {
-        second.id: ["The tip would hold 210 µl, more than the 200 µl it "
-                    "takes."]}
-    first = first.model_copy(update={"empty_at_end": True})
     assert plan_problems(_plan(first, second), PLATES, POSITIONS) == {}
 
 

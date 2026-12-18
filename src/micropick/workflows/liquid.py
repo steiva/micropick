@@ -67,7 +67,8 @@ What the tip holds
 ------------------
 `LiquidState.in_tip` counts it, across wells, groups and runs. A refill
 aspirate takes what `core.liquid.aspirate_volume` says - nothing while the
-tip holds enough for the dispenses after it, else what tops it up - and is
+tip holds enough for the dispenses after it, else what tops it up, no more
+than the group's wells not done yet take - and is
 not driven to when it takes nothing. An auto empty dispense is skipped, and
 not driven to, while the tip can take the next aspirate
 (`core.liquid.empties_now`); when it does empty, it is a dispense of
@@ -420,7 +421,8 @@ def play(program: Program, plates: dict[str, Plate],
             for si, step in enumerate(steps, 1):
                 where = f"group {group.name!r}, step {si} at {well}"
                 if step.action == "aspirate":
-                    in_tip += aspirate_volume(step, steps, si - 1, in_tip)
+                    in_tip += aspirate_volume(step, steps, si - 1, in_tip,
+                                              len(wells) - wi)
                     if in_tip > tip + VOLUME_TOL:
                         return out + [
                             f"{where}: the tip would hold {in_tip:g} µl, "
@@ -887,7 +889,10 @@ def run(motion: Motion, program: Program, plates: dict[str, Plate],
                     # paused and a Continue must not pause here again.
                     state.resume[(gi, well)] = si + 1
                 if step.action == "aspirate":
-                    step, said = _sized(step, group.steps, si, state, log)
+                    left = sum(1 for g, _group, w in jobs
+                               if g == gi and (g, w) not in state.done)
+                    step, said = _sized(step, group.steps, si, state, log,
+                                        wells_left=left)
                 elif (step.action == "dispense" and step.auto_empty
                       and not empties_now(group.steps, si, state.in_tip,
                                           capacity, last[gi] == well)):
@@ -946,18 +951,19 @@ def run(motion: Motion, program: Program, plates: dict[str, Plate],
         _retract(motion, state)
 
 
-def _sized(step, steps: list, index: int, state: LiquidState, log):
+def _sized(step, steps: list, index: int, state: LiquidState, log, *,
+           wells_left: int):
     """An aspirate as much as it takes now (`aspirate_volume`), or None and
     why when it takes nothing."""
-    amount = aspirate_volume(step, steps, index, state.in_tip)
+    amount = aspirate_volume(step, steps, index, state.in_tip, wells_left)
     if amount <= VOLUME_TOL:
         said = (f"no refill: the tip holds {state.in_tip:g} µl, enough for "
-                f"{needed_after(steps, index):g} µl")
+                f"what comes next")
         _say(log, said)
         return None, said
     if abs(amount - step.volume_ul) > VOLUME_TOL:
         _say(log, f"refill: the tip holds {state.in_tip:g} µl, topping up to "
-                  f"{step.volume_ul:g} µl")
+                  f"{state.in_tip + amount:g} µl")
         step = step.model_copy(update={"volume_ul": amount})
     return step, ""
 
@@ -968,7 +974,7 @@ def run_step(motion: Motion, step, group: Group, well: str,
     """One step for one well, to try it: the tip is left where the step put
     it, so it can be looked at. Always drives to the location, since
     anything may have moved the tip since the last job. A refill takes what
-    it would in a run, from what the tip holds now."""
+    this one well needs, less what the tip holds now."""
     state.at = None
     state.last = None
     state.loose = False
@@ -978,7 +984,8 @@ def run_step(motion: Motion, step, group: Group, well: str,
         if index is None and step in group.steps:
             index = group.steps.index(step)
         if index is not None:
-            step, said = _sized(step, group.steps, index, state, log)
+            step, said = _sized(step, group.steps, index, state, log,
+                                wells_left=1)
             if step is None:
                 return said
     return do_step(motion, step, group, well, plates, positions, state,
