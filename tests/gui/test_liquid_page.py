@@ -184,3 +184,61 @@ def test_the_numbers_of_a_step_keep_the_progress_its_places_lose_it(app,
         update={"dest": _wells("C1", "C2")})))
     assert page.state.done == []
     page.deleteLater()
+
+
+def test_a_new_tip_is_not_blown_out_unless_asked(app, session):
+    from micropick.gui.session import Tip
+    page = page_module.LiquidHandlingPage(session)
+    page._confirm_start = lambda: True
+    session.set_liquid_plan(_plan(_move(_wells("A1"), _wells("C1"),
+                                        empty_at_end=False)))
+    page.how.buttons[1].click()                    # all in a row
+
+    def put_on(pickup):
+        session.tip = Tip(True, pickup=pickup)
+        session._new_tip = pickup
+        session.tip_use_changed.emit()
+
+    def blown():
+        _wait(app, page)
+        session.robot.calls.clear()
+        page._start()
+        assert page._running and not page.blow_first.isEnabled()
+        _wait(app, page)
+        return any(c[0] == "blow_out" for c in session.robot.calls)
+
+    put_on("a")
+    assert not page.blow_first.isChecked()
+    assert page.blow_why.text() == "The tip is new."
+    assert not blown()
+    assert page.blow_first.isChecked()
+    assert page.blow_why.text() == "The tip was used."
+    page.blow_first.click()
+    assert not page.blow_first.isChecked() and not blown()
+    assert page.blow_first.isChecked() and blown()  # the choice was for one run
+
+    put_on("b")
+    page.blow_first.click()
+    assert page.blow_first.isChecked()
+    put_on("c")                                    # another tip: by itself
+    assert not page.blow_first.isChecked()
+    session.tip = Tip(True, pickup="d")            # not put on here
+    session.tip_use_changed.emit()
+    assert page.blow_first.isChecked()
+    assert page.blow_why.text() == "The tip may have been used."
+    page.deleteLater()
+
+
+def test_a_tip_is_new_until_it_draws(session):
+    from micropick.gui.session import Tip
+    rack = resolve_definition("opentrons_96_tiprack_300ul")
+    session.load_labware(rack, 10)
+    session.pick_up_tip(10, "A1")
+    assert session.tip_use == "new"
+    session.read_tip()
+    assert session.tip_use == "new"
+    session.aspirate(5, 50)
+    session.dispense(50)
+    assert session.in_tip == 0 and session.tip_use == "used"
+    session.tip = Tip.unknown()
+    assert session.tip_use is None

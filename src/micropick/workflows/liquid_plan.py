@@ -19,9 +19,13 @@ The trash first
 ---------------
 A new plan's run begins by blowing the tip out over the trash, before its
 first step whatever that is: a program of its own on the carrier, not the
-first step's `clear_first`. Not a plan step and not a setting. Only from the
-first step with nothing done yet (`PlanState.fresh`), so a Continue does not,
-even after a stop before the first well.
+first step's `clear_first`. Not a plan step and not the plan's setting: the
+caller says with `blow_out_first` whether it is wanted, as a tip that never drew
+anything has nothing to blow out. Without it the plunger is made ready at the
+travel height, which the blow-out did: the robot may refuse an aspirate in place
+at a point before that. Either only from the first step with nothing done yet
+(`PlanState.fresh`), so a Continue does not, even after a stop before the first
+well.
 
 Waiting
 -------
@@ -64,7 +68,7 @@ What is wrong with a plan
 operator's, under the plan's own checks. A missing trash is the plan's
 problem, never a step's: steps are checked with a stand-in, so one that goes
 to the trash is finished without it. Volumes are played through the steps
-with `in_tip` carried, from an empty tip since the run blows it out first,
+with `in_tip` carried, from an empty tip, new or blown out first,
 as far as the first step with a problem: past it what the tip holds is not
 known.
 """
@@ -81,6 +85,7 @@ from ..core.liquid import (VOLUME_TOL, Group, Location, Program,
 from ..core.liquid_plan import (CARRIER_SLOT, CARRIER_WELL, SPOT_PREFIX,
                                 LiquidPlan, compile_step, compiles,
                                 goes_to_trash, pairing, spots)
+from ..hardware.protocols import prepare_to_aspirate
 from .liquid import (LiquidState, Plate, Stopped, do_step, gate, play, problems,
                      run, trash_problems)
 from .motion import Motion
@@ -111,7 +116,7 @@ FINISH = "finish"
 class PlanState:
     """How far a plan got. Owned by the caller and changed in place, so it
     survives a stop. `done`: the ids of the steps finished. `cleared`: the
-    trash blow-out was done. `wait_left`: the seconds a Wait begun has left,
+    trash blow-out was done, or passed over. `wait_left`: the seconds a Wait begun has left,
     by step id."""
 
     in_tip: float = 0.0
@@ -198,6 +203,17 @@ def _blow_out_first(motion: Motion, plan: LiquidPlan, plates, positions,
         state.in_tip = clearing.in_tip
 
 
+def _prepare(motion: Motion, state: PlanState, *, pause, stop, log) -> None:
+    """The plunger ready, the tip out of any liquid. Holding something it is
+    ready, and the plunger stays where it is."""
+    if state.in_tip > VOLUME_TOL:
+        return
+    gate(pause, stop)
+    motion.raise_tip(log=log)
+    gate(pause, stop)
+    prepare_to_aspirate(motion.robot)
+
+
 def _wait(step, state: PlanState, *, pause, stop, log) -> None:
     left = state.wait_left.get(step.id, step.seconds)
     if log is not None:
@@ -272,14 +288,16 @@ def run_plan(motion: Motion, plan: LiquidPlan, plates: dict[str, Plate],
              positions: dict, state: PlanState, *, pause=None, stop=None,
              log=None, on_step=None, on_progress=None, on_paused=None,
              log_path=None, only: int | None = None,
-             first_pair: bool = False, after_step=None) -> None:
+             first_pair: bool = False, after_step=None,
+             blow_out_first: bool = True) -> None:
     """Do the plan's steps in order, skipping those in `state.done`; with
     `only`, that index alone. With `first_pair` too, Try once on it: see
     "Try once". `on_step(index, what)`: "started", "done", and "waiting" or
     "paused" as the run is held (see "Waiting"). `on_progress(done, total,
     gi, well)` as a well is finished, counted within the step; `well` is
     None for a step with no wells. `on_paused(message)` when the plan holds
-    the run. `after_step`: see "One step at a time". A stop raises
+    the run. `after_step`: see "One step at a time". `blow_out_first`: see
+    "The trash first". A stop raises
     `workflows.liquid.Stopped`, `state` saying where."""
     current = 0 if only is None else only
 
@@ -307,8 +325,11 @@ def run_plan(motion: Motion, plan: LiquidPlan, plates: dict[str, Plate],
     if plan.trash is None:
         raise ValueError("a run needs the plan's trash")
     if state.fresh and current == 0:
-        _blow_out_first(motion, plan, plates, positions, state, pause=pause,
-                        stop=stop, log=log)
+        if blow_out_first:
+            _blow_out_first(motion, plan, plates, positions, state,
+                            pause=pause, stop=stop, log=log)
+        else:
+            _prepare(motion, state, pause=pause, stop=stop, log=log)
         state.cleared = True
     chosen = list(range(len(plan.steps))) if only is None else [only]
     at = 0

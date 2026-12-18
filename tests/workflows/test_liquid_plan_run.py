@@ -52,10 +52,10 @@ def test_all_steps_run_in_order_after_the_trash_blow_out():
         MoveLiquid(source=_wells("B1"), dest=_wells("B2"), volume_ul=30))
     robot, state = _run(plan)
     assert _in_plate(robot) == [
-        ("aspirate", "plate-id", "A1", 20.0, 10.0),
-        ("dispense", "plate-id", "A2", 20.0, 10.0),
-        ("aspirate", "plate-id", "B1", 30.0, 10.0),
-        ("dispense", "plate-id", "B2", 30.0, 10.0)]
+        ("aspirate", "plate-id", "A1", 20.0, 100.0),
+        ("dispense", "plate-id", "A2", 20.0, 100.0),
+        ("aspirate", "plate-id", "B1", 30.0, 100.0),
+        ("dispense", "plate-id", "B2", 30.0, 100.0)]
     first_blow = next(i for i, c in enumerate(robot.calls)
                       if c[0] == "blow_out")
     assert robot.calls[first_blow][1] == "trash-id"
@@ -93,8 +93,8 @@ def test_a_point_to_a_spot_runs_on_the_carrier():
     spot = Place(kind="spot", spot=Spot(name="By hand", x=10, y=20, z=30))
     plan = _plan(MoveLiquid(source=RESERVOIR, dest=spot, volume_ul=40))
     robot, state = _run(plan)
-    assert ("aspirate_in_place", 40.0, 10.0) in robot.calls
-    assert ("dispense_in_place", 40.0, 10.0) in robot.calls
+    assert ("aspirate_in_place", 40.0, 100.0) in robot.calls
+    assert ("dispense_in_place", 40.0, 100.0) in robot.calls
     assert (10.0, 20.0, 30.0) in [tuple(round(v) for v in p)
                                   for p in robot.log]
     assert state.in_tip == 0.0
@@ -157,7 +157,7 @@ def test_the_bench_wash_on_the_robot():
     robot, state = _run(plan)
     # A measured bottom is reached by coordinates, so the draws are in place.
     assert [c for c in robot.calls if c[0] == "aspirate_in_place"] == [
-        ("aspirate_in_place", 100.0, 10.0)] * 3
+        ("aspirate_in_place", 100.0, 100.0)] * 3
     # 200 µl after the second well, 100 µl after the last.
     assert [c[3] for c in robot.calls if c[:2] == ("dispense", "trash-id")
             and c[3] > 10] == [200.0, 100.0]

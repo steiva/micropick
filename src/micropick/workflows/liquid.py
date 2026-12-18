@@ -84,13 +84,14 @@ The robot refuses an aspirate in place straight after a blow out until the
 plunger is prepared again. In a well - `this_well`, `a well`, a measured
 bottom, or `here` while the tip is still where such a step put it - the
 blow out is done where the step is, and then the tip goes straight up to
-the top of that well for the washing notebook's shake: a well-based 10 µl
-in and out that prepares the plunger by itself and knocks the drop off. At
-the top, because a well-based aspirate with the plunger not ready first
-goes to the top to prepare it and then back down to where it was asked:
-done at the bottom, that was the tip down into the liquid again. Anywhere
-else it is a blow out in place and then the engine's `prepareToAspirate`
-(`hardware.protocols.prepare_to_aspirate`).
+the top of that well, where the plunger is prepared in place
+(`hardware.protocols.prepare_to_aspirate`) before the washing notebook's
+shake: a well-based 10 µl in and out that knocks the drop off. Prepared
+first, because a well-based aspirate with the plunger not ready goes to the
+top of the well as the drawing has it to prepare it, and then back to where
+it was asked: a step aside, by as much as the measured center is off the
+drawing's. Anywhere else it is a blow out in place and then the same
+`prepareToAspirate`.
 
 What the run says
 -----------------
@@ -123,8 +124,7 @@ __all__ = ["Stopped", "Overfill", "Plate", "LiquidState", "chosen", "problems",
 LOG_FIELDS = ["time", "group", "well", "step", "in_tip", "note"]
 
 # The washing notebook's shake after a blow out in a well: a little air in
-# and out, which knocks off the hanging drop and - being a well-based
-# aspirate - leaves the plunger ready for the next aspirate in place.
+# and out, which knocks off the hanging drop.
 SHAKE_UL = 10.0
 SHAKE_FLOW = 50.0
 
@@ -797,6 +797,7 @@ def _blow_out(robot: Robot, step, where, state: LiquidState,
     labware_id, target_well, level, offset = _to_top(robot, state, plates,
                                                      where, log)
     top = dict(well_location=level, offset=offset)
+    prepare_to_aspirate(robot)
     _say(log, f"plunger reset at the top of {target_well}")
     require_ok(robot.aspirate(labware_id, target_well, volume=SHAKE_UL,
                               flow_rate=SHAKE_FLOW, **top), "shake up")

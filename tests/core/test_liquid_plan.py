@@ -78,7 +78,7 @@ def test_a_program_file_is_not_a_plan(tmp_path):
 
 def test_the_speeds_are_ten_and_the_tip_is_emptied_unless_told():
     step = MoveLiquid()
-    assert (step.take_flow_ul_s, step.put_flow_ul_s) == (10, 10)
+    assert (step.take_flow_ul_s, step.put_flow_ul_s) == (100, 100)
     assert step.empty_at_end is True and step.mix_cycles == 3
 
 

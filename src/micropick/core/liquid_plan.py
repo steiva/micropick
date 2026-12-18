@@ -160,8 +160,8 @@ class MoveLiquid(_Step):
     source: Place = Field(default_factory=Place)
     dest: Place = Field(default_factory=Place)
     volume_ul: float = Field(default=50.0, gt=0)
-    take_flow_ul_s: float = Field(default=10.0, gt=0)
-    put_flow_ul_s: float = Field(default=10.0, gt=0)
+    take_flow_ul_s: float = Field(default=100.0, gt=0)
+    put_flow_ul_s: float = Field(default=100.0, gt=0)
     take_at: Height = Field(default_factory=Height)
     put_at: Height = Field(default_factory=Height)
     mix_after: bool = False

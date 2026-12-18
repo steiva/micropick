@@ -90,7 +90,7 @@ Every **Move liquid** step has:
   - *A point;*
   - *Trash.*
 - **Amount:** volume per well (µl); take speed and put speed, each a number in
-  µl/s (10 by default); *Take it at* and *Put it at*, each a height reference,
+  µl/s (100 by default); *Take it at* and *Put it at*, each a height reference,
   an offset in mm and a shift aside in X and Y.
 - **Extras:** switches and the wait after each well, listed in §3.5.
 
@@ -241,7 +241,9 @@ the same form as `profile.positions`. Nothing about this reaches the screen.
    - One `LiquidState` per step for `done` and `resume`, so a stopped step
      continues where it stopped. `in_tip` is carried from step to step.
    - A new plan's run begins with the blow-out over the trash, a program of
-     its own on the carrier, not a plan step and not a setting. Only from
+     its own on the carrier, not a plan step. Run's switch Blow out over the
+     trash first says whether: off by itself for a tip that never drew
+     anything, on for any other. Only from
      step 1 with nothing done (`PlanState.fresh`), so Continue does not.
    - Wait: sleep in short slices through the same pause/stop gate (`gate`),
      so Pause and Stop work during it. A stopped Wait continues with the time
@@ -286,7 +288,7 @@ of the old Plan and Run pages stays reachable:
 
 | Old function | Where it goes |
 |---|---|
-| Offset X, Y, Z in a location | Aside X, Y and the offset on Take it at, Put it at |
+| Offset X, Y, Z in a location | Offset X, Y and Z on Take it at, Put it at |
 | Separate aspirate and dispense flow rate | Take speed, Put speed |
 | What a tip holds | A field beside the Trash row |
 | Trash anywhere: well or point, with its level and offset | The Trash chooser keeps level and offset |
@@ -451,10 +453,10 @@ where the trash is**, which opens the same chooser as the Trash row (§3.7).
 The fields are in the left area, in the middle of the room under the title
 (the open card keeps only its rows and buttons):
 
-- **Volume per well** (µl), **Take speed** and **Put speed** (µl/s, 10 by
+- **Volume per well** (µl), **Take speed** and **Put speed** (µl/s, 100 by
   default), in one row;
-- **Take it at** (Measured from: Bottom / Middle / Top, then the offset in mm,
-  then Aside X and Y in mm). Only when the source is wells.
+- **Take it at** (Measured from: Bottom / Middle / Top, then Offset Z in mm,
+  then Offset X and Y in mm). Only when the source is wells.
 - **Put it at** (the same). Only when the destination is wells.
 
 Under that row, side by side, a card for each height: **Take it at** (`tips`

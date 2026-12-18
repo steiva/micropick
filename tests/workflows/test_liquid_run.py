@@ -64,7 +64,8 @@ def test_the_same_place_and_here_do_not_move():
     # shake that prepares the plunger.
     assert [c[0] for c in _liquid_calls(robot)] == [
         "aspirate", "aspirate", "dispense", "aspirate", "dispense",
-        "blow_out", "move_to_well", "aspirate", "dispense"]
+        "blow_out", "move_to_well", "prepare_to_aspirate", "aspirate",
+        "dispense"]
 
 
 def test_an_older_program_with_a_slow_lift_runs_with_one_slow_move():
@@ -367,3 +368,15 @@ def test_step_words():
         "emptying the tip"
     assert words(BlowOut(location=WASTE)) == "blowing out"
     assert words(MoveTo(location=WASTE)) == "moving"
+
+
+def test_the_plunger_is_prepared_before_the_shake():
+    """Else the robot prepares it over the drawing's center, a step aside."""
+    robot = MockRobot()
+    liquid.run(Motion(robot), _program([Aspirate(volume_ul=10), BlowOut()],
+                                       wells=["A1"]), PLATES,
+               POSITIONS, LiquidState())
+    names = [c[0] for c in robot.calls]
+    at = names.index("blow_out")
+    assert names[at:at + 5] == ["blow_out", "move_to_well",
+                                "prepare_to_aspirate", "aspirate", "dispense"]

@@ -1033,6 +1033,7 @@ class PickingPage(QWidget):
         self._stopping = False
         self._filled = False
         self._ended_on = None
+        session.mark_tip_used()
         self._run_worker = Worker(job, what="picking run", lease=lease)
         self._run_worker.finished.connect(self._run_finished)
         self._run_worker.failed.connect(self._run_failed)

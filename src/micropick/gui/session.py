@@ -371,6 +371,8 @@ class Session(QObject):
     tip_changed = Signal(object)
     # What is in the tip, in µl, counted here (`in_tip`); carries the count.
     in_tip_changed = Signal(float)
+    # Whether the tip ever drew anything may have changed; see `tip_use`.
+    tip_use_changed = Signal()
     # The rail lights, as last read from the robot; carries bool or None.
     lights_changed = Signal(object)
     # The routine a run would deliver into, or None. Set by the Plate plan page
@@ -448,6 +450,10 @@ class Session(QObject):
         # What is in the tip, in µl, from `aspirate` and `dispense`; see
         # "liquid in the tip".
         self.in_tip = 0.0
+        # The pick-up of the tip put on here that has drawn nothing yet, and
+        # of the last one that has; see `tip_use`.
+        self._new_tip: str | None = None
+        self._drawn_tip: str | None = None
         # The wells taken from each rack, by its labware id: a rack loaded
         # again, or a new robot session, is a new id and starts full.
         self._used_tips: dict[str, set[str]] = {}
@@ -1811,6 +1817,7 @@ class Session(QObject):
             raise SessionError("the robot's tip state could not be read, and "
                                "a tip is not picked up over an unknown one")
         definition = labware.resolve_definition(entry.load_name)
+        picked = False
         if not definition.is_tiprack:
             raise SessionError(f"slot {slot} holds {entry.load_name}, which is "
                                f"not a tip rack")
@@ -1821,8 +1828,12 @@ class Session(QObject):
                        f"pick up tip from slot {slot} {well}")
             log.info("picked up a tip from slot %s %s", slot, well)
             self._used_tips.setdefault(entry.labware_id, set()).add(well)
+            picked = True
         finally:
             self.read_tip()
+            if picked and self.tip.attached:
+                self._new_tip = self.tip.pickup
+                self.tip_use_changed.emit()
 
     def drop_tip_in_place(self) -> None:
         """Let go of the tip where the pipette is. Moves nothing but the
@@ -1922,6 +1933,7 @@ class Session(QObject):
         """Aspirate `volume` µl at `flow_rate` µl/s; returns what is in the
         tip now. Refused unless the robot reports a tip on."""
         self._require_tip("aspirate")
+        self.mark_tip_used()
         moves.aspirate(self.robot, volume, flow_rate)
         log.info("aspirated %g µl at %g µl/s", volume, flow_rate)
         self.set_in_tip(self.in_tip + float(volume))
@@ -1956,6 +1968,25 @@ class Session(QObject):
                      else "that it cannot tell")
             raise SessionError(f"{what} needs a tip on the pipette, and the "
                                f"robot reports {state}")
+
+    @property
+    def tip_use(self) -> str | None:
+        """Whether the tip on ever drew anything: "new" (put on here, and
+        nothing since), "used", or None, not known - put on by another
+        program, or before this one was started. Not `in_tip`: an emptied tip
+        is wet."""
+        pickup = self.tip.pickup if self.tip.attached else None
+        if pickup is None:
+            return None
+        return ("new" if pickup == self._new_tip
+                else "used" if pickup == self._drawn_tip else None)
+
+    def mark_tip_used(self) -> None:
+        """Before anything that may draw with the tip on: `aspirate`, and the
+        runs, which drive the robot themselves."""
+        if self.tip_use != "used":
+            self._new_tip, self._drawn_tip = None, self.tip.pickup
+            self.tip_use_changed.emit()
 
     def set_in_tip(self, ul: float) -> None:
         ul = round(max(0.0, float(ul)), 3)

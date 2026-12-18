@@ -184,7 +184,7 @@ def test_a_card_with_a_problem_says_not_finished_and_choose(app, page):
     rows = page.card.rows
     assert [(r.label.text(), r.value.text()) for r in rows] == [
         ("Take from", "choose"), ("Put into", "choose"),
-        ("Amount", "50 µl per well · 10 µl/s"), ("Extras", "none")]
+        ("Amount", "50 µl per well · 100 µl/s"), ("Extras", "none")]
     assert rows[0].value.property("missing") is True
     assert [c.text() for c in card.chips] == ["choose", "choose"]
     assert not card.warning.isVisibleTo(page)      # open: the rows say it
@@ -655,7 +655,7 @@ def test_a_wash_is_built_on_the_page_and_compiles_to_the_bench_wash(app,
     first = compile_step(page.plan, 0, plates).groups[0]
     take, put = first.steps
     assert first.wells == ["A1", "A2", "A3"]
-    assert take.volume_ul == 100 and take.flow_rate == 10
+    assert take.volume_ul == 100 and take.flow_rate == 100
     assert take.location.offset == [-2, 0, 2.5]
     assert take.slow_rise
     assert put.auto_empty and put.flow_rate == 200

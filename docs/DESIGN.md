@@ -1289,9 +1289,10 @@ progress; changing a step's numbers does not.
 
 **A blow out prepares the plunger.** The robot refuses an aspirate in place
 straight after a blow out. In a well the blow out is the well-based command
-and the washing notebook's shake (10 µl in and out, well-based), which
-prepares the plunger by itself; elsewhere it is a blow out in place and the
-engine's `prepareToAspirate`, which the wrapper has no method for and is
+and the washing notebook's shake (10 µl in and out, well-based), the plunger
+prepared in place between them: the shake would do it itself, but over the
+center of the drawing, a step aside from the measured one. Elsewhere it is a
+blow out in place. Prepared is the engine's `prepareToAspirate`, which the wrapper has no method for and is
 posted directly (`hardware.protocols.prepare_to_aspirate`).
 
 The program is saved as it is edited into `outputs/liquid/current.json`

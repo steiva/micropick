@@ -2133,7 +2133,7 @@ at the compile step (`core.liquid_plan`); one on screen only, at the pages.
   On a plate measured on Well center. A tip of 200 µl and the trash
   a well of the waste, Top, +5 mm. Step 1: Move liquid from the wells with
   cuboids to the Trash, 100 µl, Take speed 10, Put speed 200, Take it at Bottom
-  +2.5 mm, Aside X −2 mm, Lift slowly on; the drawing says "Bottom measured
+  +2.5 mm, Offset X −2 mm, Lift slowly on; the drawing says "Bottom measured
   in Well center". Step 2: Move
   liquid from the reservoir to the same wells, 100 µl, Pause after the first
   well on. Start: each well is drawn beside the cuboid, 2 mm to the side of the
@@ -2141,7 +2141,7 @@ at the compile step (`core.liquid_plan`); one on screen only, at the pages.
   one move, then straight up out of the well. The waste is visited after every second well and after the last, with
   a blow out each time, no retract between wells and no second trip at the end.
   Step 2 pauses after its first well: the cuboid is still in it. A draw over the
-  cuboid means the aside did not reach the engine; a trip to the waste after
+  cuboid means the offset did not reach the engine; a trip to the waste after
   every well, that auto empty did not.
 
 - [ ] **A plate not measured.**
@@ -2208,6 +2208,18 @@ at the compile step (`core.liquid_plan`); one on screen only, at the pages.
   the tip then goes up to the travel height; the toast says what the tip holds. With no trash set, a step going into
   the trash is refused with "Set the trash to try this step." and nothing moves.
 
+- [ ] **A new tip is not blown out.**
+  Pick up a tip. On Run, Blow out over the trash first is off, "The tip is
+  new."; Start goes straight to the first well, its first draw not refused, from
+  a well and from a point. After that run it is on, "The tip was used.", and
+  after a restart of the program "The tip may have been used." Switched by hand,
+  Start does what it shows, and it goes back by itself after that run or with
+  another tip.
+
+- [ ] **No step aside after a blow out.**
+  The trash a well of a plate measured well off its drawing: after the blow out
+  the small shake is over the same point, the tip not moving to the side.
+
 - [ ] **The last refill takes only what is needed.**
   One source into 12 wells, 20 µl each, with a 200 µl tip: the first trip
   draws 200 µl, the second 40 µl, and the tip ends empty.
@@ -2218,7 +2230,7 @@ at the compile step (`core.liquid_plan`); one on screen only, at the pages.
   from. Stop run (or Esc) in step 2: the tip is raised, READY and "Stopped. n of
   N wells done.", with Continue step 2 from well 8 (the next well), Start the
   step over and Start from step 1. Continue carries on from that well with no
-  blow-out; Start from step 1 blows out first. During a run the Plan step says
+  blow-out; Start from step 1 blows out first while that switch is on. During a run the Plan step says
   the plan cannot change, and its handles are hidden.
 
 - [ ] **Templates.**

@@ -27,6 +27,12 @@ the third for fixes.
   empty page.
 - Liquid handling's Plan: another plate can be chosen again after every well of
   the place was taken out, or after going from one plate to another and back.
+- Liquid handling's Run: Blow out over the trash first is a switch. It is off by
+  itself for a new tip and on for one that was used, or may have been.
+- Liquid handling: after a blow out in a well of a measured plate the tip no
+  longer moves aside and back.
+- Liquid handling's Plan: Take speed and Put speed of a new step start at
+  100 µl/s, and the height's fields are named Offset Z, Offset X and Offset Y.
 
 ## 1.2.1 - 2026-12-14
 

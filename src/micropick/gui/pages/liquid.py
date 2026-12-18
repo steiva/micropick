@@ -22,7 +22,7 @@ asked for (Wait for me, the pause after the first well) or the operator's
 Pause. No light pulse: the window flashes in the taskbar, as on Picking. A Wait
 shows the time left in the counter's place.
 
-**Right:** How to run, the steps as cards to read, each with how far the run
+**Right:** How to run, Blow out over the trash first, the steps as cards to read, each with how far the run
 got, the trash, and what the tip holds with **Tip is empty**, for a tip emptied
 by some other way; the count goes to zero by itself when the robot reports no
 tip.
@@ -48,8 +48,11 @@ so STOP and the pill show and nothing else can move the robot. The job waits
 for the banner's answer on `StepChoice`; Finish here ends it. The pill says "Liquid · step 2 of 3"
 (`run_label`). Pause and Stop are `threading.Event`s the run checks between
 commands. Start begins with the blow-out over the trash, so nothing a tried
-step or an earlier run left in the tip goes into the first well; Continue does
-not. `PlanState` is kept on the page across a stop: Continue carries on from
+step or an earlier run left in the tip goes into the first well; Continue and
+Start the step over do not. Its switch is off by itself for a tip that never drew
+anything (`Session.tip_use`) and on for any other, the line under it saying why.
+Switched by the operator it holds for one run, and no longer than the tip is the
+same and as used as it was; during a run it shows what that run did. `PlanState` is kept on the page across a stop: Continue carries on from
 the well after the last one done, Start always begins again. A plan used again
 forgets that progress unless only its steps' numbers changed, so a flow rate
 can be corrected between Stop and Continue.
@@ -88,7 +91,7 @@ from ..theme.factory import (caption, choice_stack, danger_button, heading,
                              scroll_column, secondary_button, set_primary)
 from ..theme.icons import pixmap
 from ..widgets.banner import Banner
-from ..widgets.controls import Segmented
+from ..widgets.controls import Segmented, Switch
 from ..widgets.jog_panel import JogPanel
 from ..widgets.plan_forms import WAITING_WHY
 from ..widgets.plate_grid import PlateGrid, dim_color
@@ -126,6 +129,9 @@ HOW_TO_RUN = (
                            "next: go on, repeat the step, or finish."),
     ("All steps in a row", "The robot goes from step to step without asking. "
                            "Pauses you put in the plan still happen."))
+# Why the tip is or is not blown out first, by `Session.tip_use`.
+TIP_USE = {"new": "The tip is new.", "used": "The tip was used.",
+           None: "The tip may have been used."}
 LOOK_NOW = "Check the plate if you want. Nothing happens until you choose."
 PAUSED = "Paused. The robot holds the tip where it is."
 
@@ -286,6 +292,11 @@ class LiquidHandlingPage(QWidget):
         self._asking: int | None = None          # the step just done, asked
         self._choice = StepChoice()
         self._index = 0                          # the step in hand
+        # The blow-out first as the operator switched it, None for by itself;
+        # the tip it was said of; and what the run going on was started with.
+        self._blow_choice: bool | None = None
+        self._blow_tip: tuple = ()
+        self._blow_run = (True, "")
         # How the last run ended ("done", "stopped", "failed") and in words.
         self._ended: str | None = None
         self._outcome = ""
@@ -348,6 +359,7 @@ class LiquidHandlingPage(QWidget):
         session.labware_changed.connect(lambda _s: self._take_plan())
         session.tip_changed.connect(self._tip_changed)
         session.in_tip_changed.connect(self._in_tip_said)
+        session.tip_use_changed.connect(self._refresh)
         self._install_shortcuts()
         self._take_plan()
 
@@ -435,6 +447,11 @@ class LiquidHandlingPage(QWidget):
         column.addWidget(self.how)
         self.how_help = muted_label(HOW_TO_RUN[0][1], panel)
         column.addWidget(self.how_help)
+        self.blow_first = Switch("Blow out over the trash first", parent=panel)
+        self.blow_first.clicked.connect(self._blow_switched)
+        column.addWidget(self.blow_first)
+        self.blow_why = muted_label("", panel)
+        column.addWidget(self.blow_why)
         top = QHBoxLayout()
         top.addWidget(caption("Steps", panel), 1)
         self.trash_line = muted_label("", panel)
@@ -555,6 +572,8 @@ class LiquidHandlingPage(QWidget):
                                  if step_chips(step) else [])]) + "."
                  for n, step in enumerate(steps, 1)]
         lines.append(f"Trash: {trash_place(self.plan.trash)}.")
+        if self._blowing()[0]:
+            lines.append("The tip is blown out over the trash first.")
         again = ("\n\nWells done earlier count as not done: the run starts "
                  "again from the first step." if self._done() else "")
         box.setInformativeText("\n".join(lines) + again + "\n\n" + CONFIRM_START)
@@ -604,6 +623,21 @@ class LiquidHandlingPage(QWidget):
         self.how_help.setText(HOW_TO_RUN[index][1])
         self._refresh()
 
+    def _blowing(self) -> tuple[bool, str]:
+        """Whether a run started now blows the tip out first, and what is
+        known of the tip. See "Running it"."""
+        use, tip = self.session.tip_use, self.session.tip
+        if self._blow_tip != (tip.pickup, use):
+            self._blow_tip, self._blow_choice = (tip.pickup, use), None
+        on = (use != "new" if self._blow_choice is None
+              else self._blow_choice)
+        return on, "No tip on." if tip.attached is False else TIP_USE[use]
+
+    def _blow_switched(self, on: bool) -> None:
+        self._blowing()                          # the tip it is said of
+        self._blow_choice = on
+        self._refresh()
+
     def _answer(self, what: str) -> None:
         """A button of the banner after a step. The run goes on by itself."""
         if self._asking is not None:
@@ -620,6 +654,7 @@ class LiquidHandlingPage(QWidget):
         pause, stop, log_path = self._pause, self._stop, self._log_path
         choice = self._choice = StepChoice()
         finished = []
+        blow_run = self._blowing()
         pause.clear()
         stop.clear()
 
@@ -640,7 +675,7 @@ class LiquidHandlingPage(QWidget):
                              ("step", (index, what))),
                          on_progress=lambda *_a: emit(("progress", None)),
                          on_paused=lambda message: emit(("paused", message)),
-                         log_path=log_path)
+                         log_path=log_path, blow_out_first=blow_run[0])
             except liquid.Stopped:
                 emit(("ended", ("stopped", "")))
                 return "run stopped."
@@ -659,6 +694,8 @@ class LiquidHandlingPage(QWidget):
             self._refresh()
             return
         self._running = True
+        self._blow_run, self._blow_choice = blow_run, None
+        self.session.mark_tip_used()
         self._can_carry_on = False
         self._checking = None
         self._asking = None
@@ -1137,6 +1174,10 @@ class LiquidHandlingPage(QWidget):
         self.pause_button.setEnabled(running and not self._stop.is_set()
                                      and self._asking is None)
         self.stop_button.setEnabled(running)
+        blow, why = self._blow_run if running else self._blowing()
+        self.blow_first.setChecked(blow)
+        self.blow_first.setEnabled(not running)
+        self.blow_why.setText(why)
         in_tip = self._in_tip()
         self.empty_button.setEnabled(idle_here and in_tip > 0)
         self.tip_line.setText(f"The tip holds {in_tip:g} µl." if in_tip > 0

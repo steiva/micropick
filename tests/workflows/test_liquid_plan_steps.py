@@ -141,7 +141,7 @@ def test_repeat_redoes_the_step_from_its_first_well_with_in_tip_carried():
     _run(plan, state, robot, only=0)
     assert [c[2] for c in _in_plate(robot)] == ["A1", "A2"]
     assert [c for c in robot.calls if c[0] == "aspirate_in_place"] == [
-        ("aspirate_in_place", 60.0, 10.0)]
+        ("aspirate_in_place", 60.0, 100.0)]
     assert state.in_tip == 0.0
     assert state.done == [step.id]
     assert not _blow_outs(robot)
@@ -356,7 +356,7 @@ def test_try_once_draws_for_its_one_well():
     plan = _plan(MoveLiquid(source=RESERVOIR, dest=_wells("A1", "A2"),
                             volume_ul=50))
     robot, state = _run(plan, only=0, first_pair=True)
-    assert ("aspirate_in_place", 50.0, 10.0) in robot.calls
+    assert ("aspirate_in_place", 50.0, 100.0) in robot.calls
     assert state.in_tip == 0.0
     assert not _blow_outs(robot)
 
@@ -423,3 +423,11 @@ def test_try_once_on_step_reports_started_and_done():
     _run(_plan(_move("A1", "A2")), only=0, first_pair=True,
          on_step=lambda i, what: said.append((i, what)))
     assert said == [(0, "started"), (0, "done")]
+
+
+def test_without_the_blow_out_the_plunger_is_made_ready_first():
+    robot, state = _run(_plan(_move("A1", "A2", empty_at_end=False)),
+                        blow_out_first=False)
+    assert not _blow_outs(robot) and state.cleared
+    names = [c[0] for c in robot.calls]
+    assert names.index("prepare_to_aspirate") < names.index("aspirate")

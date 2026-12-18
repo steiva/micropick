@@ -1240,6 +1240,7 @@ class LiquidPlanPage(QWidget):
         if not self.jog.run_job(job, what="try once", then=tried):
             show_toast(self, session.robot_lease.refusal, refusal=True)
             return
+        session.mark_tip_used()
         show_toast(self, f"Step {index + 1}: trying on the first well.")
 
     # -- the open card -------------------------------------------------------

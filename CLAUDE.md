@@ -660,8 +660,13 @@ engine (`workflows.liquid.run`), whose rules stay as they were: refill (to the
 full tip, or to what the step's wells still to do take when that is less), auto empty, the measured bottom, slow rise, pause / stop / resume. Its one addition
 is `Group.empty_after`. A step with no wells rides on a stand-in plate that
 never reaches the screen. Start blows the tip out over the trash before the
-first step, automatically and only with nothing done (`PlanState.fresh`);
-Continue does not. Washing is a two-step plan (measured bottom, an aside shift,
+first step, only with nothing done (`PlanState.fresh`; Continue does not), while
+Run's switch Blow out over the trash first is on: by itself off for a tip that
+never drew anything (`Session.tip_use`, "The tip is new."; every run and draw
+calls `Session.mark_tip_used`), on for a used or unknown one, switched by hand
+for one run. Without it the plunger is only made ready. After a blow out in a
+well the plunger is prepared in place, before the shake, else the robot steps
+aside to the drawing's center. Washing is a two-step plan (measured bottom, an aside shift,
 Lift slowly, auto empty, pause after the first well), not a page of its own.
 
 Run (`pages.liquid`, LIQUID.md §6) runs that plan through a jog panel never
