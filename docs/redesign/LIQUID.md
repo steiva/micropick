@@ -401,7 +401,14 @@ section, whichever side its fields are on.
   - drawn in the plate's **real proportions** (R5), centered in the area;
   - selected wells in the `tips` color with a 3 px `text` ring;
   - wells used by *other* steps on this plate in those steps' dim colors, so
-    the user sees what is taken.
+    the user sees what is taken;
+  - a well where two or more steps do the same (take, put or mix) cut on the
+    diagonal into their colors, its tooltip "B3 · also in step 1". It is said,
+    not refused.
+- Left of the plate, its **groups** where several wells are asked for: a click
+  takes a group's wells in or out, **New group** keeps the wells chosen, ⋯ has
+  Rename, Replace with selected wells and Delete. **Layout** loads groups from a
+  table.
 - Under the plate, the hint "Click a well. Click several wells to take from
   each of them." Once the destination is chosen, this becomes the rule
   sentence (§2.2).
@@ -574,7 +581,7 @@ upward with the six kinds from §2.1, each with its help line.
 ## 4. States and copy that must not regress
 
 - No internal names on screen: no "this_well", "here", "measured_bottom",
-  "Location", "group", "aspirate" or "dispense". The verbs are *take*, *put*,
+  "Location", "aspirate" or "dispense". The verbs are *take*, *put*,
   *move*, *empty*, *mix*.
 - No dead ends. Every disabled control is accompanied by a sentence that says
   what to do.

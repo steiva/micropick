@@ -2709,3 +2709,11 @@ From `docs/dev/agents/gui-audit-2026-11-11.md`, section 5, with what the fixes
   plate, 72 wells. A click on Group 1 chooses its 11 wells, a step with them
   shows its dot. With the file still open in Excel it loads, or one sentence
   says to close it. Save blank table… opens in Excel, and filled in it loads.
+
+- [ ] **Groups made by hand.**
+  On Liquid's Plan, Put into, choose wells, New group, type a name, Enter: it is
+  in the list, and on Auto pick's Plan too. Esc in the name makes none and does
+  not stop the robot; a name in use is refused and asked again. Move the plate
+  on the Deck step: its groups go with it. Load a layout twice: its groups are
+  there once, those made by hand stay. Put the same wells into two steps: they
+  are cut into two colors, and the tooltip names the other step.

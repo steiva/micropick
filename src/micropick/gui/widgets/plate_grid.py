@@ -27,6 +27,9 @@ gives one - §12.11: only when more than one cuboid goes per well) and
 `set_current` (the white ring). The selection is drawn over those.
 `set_dim_fills` is the wells other plan steps use, toned down towards an
 empty well so they never read as chosen, and under all of the above.
+`set_overlaps` is the wells where a liquid plan does the same thing in more
+than one step: such a well is cut on the diagonal into the steps' colors, over
+its selection too, and its tooltip says which steps.
 `set_trash` marks the well a liquid plan empties the tip into, with the trash
 icon over whatever color it has.
 
@@ -50,7 +53,7 @@ selection together; typing a count over and over is one step.
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ...core.routine import grid_labels
@@ -118,6 +121,7 @@ class PlateGrid(QWidget):
         self._plan: dict[str, int] = {}
         self._fills: dict[str, QColor] = {}
         self._dim_fills: dict[str, QColor] = {}
+        self._overlaps: dict[str, tuple[list[QColor], str]] = {}
         self._counts: dict[str, int] = {}
         self._current: str | None = None
         self._trash: str | None = None
@@ -171,6 +175,13 @@ class PlateGrid(QWidget):
                            for n, c in (fills or {}).items()}
         self.update()
 
+    def set_overlaps(self, overlaps: dict) -> None:
+        """Well -> (the colors of its steps, what its tooltip adds)."""
+        self._overlaps = {name: ([QColor(c) for c in colors], note)
+                          for name, (colors, note) in (overlaps or {}).items()}
+        self._say_hovered()
+        self.update()
+
     def set_counts(self, counts: dict) -> None:
         self._counts = dict(counts or {})
         self.update()
@@ -181,8 +192,7 @@ class PlateGrid(QWidget):
         self.update()
 
     def set_ringed(self, names) -> None:
-        """Wells ringed as the current one is: a layout's group under the
-        mouse."""
+        """Wells ringed as the current one is: a group under the mouse."""
         self._ringed = set(names)
         self.update()
 
@@ -394,9 +404,15 @@ class PlateGrid(QWidget):
         name = hit[1] if hit and hit[0] == "well" else None
         if name != self._hover:
             self._hover = name
-            self.setToolTip(name or "")
+            self._say_hovered()
             self.hovered.emit(name)
             self.update()
+
+    def _say_hovered(self) -> None:
+        text = self._hover or ""
+        if text in self._overlaps:
+            text = f"{text} · {self._overlaps[text][1]}"
+        self.setToolTip(text)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self._press is None:
@@ -498,6 +514,11 @@ class PlateGrid(QWidget):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(color)
             painter.drawRoundedRect(rect, radius, radius)
+            if name in self._overlaps:
+                bright = selected or fill is not None
+                self._paint_overlap(painter, rect, radius, [
+                    c if bright else _toned_down(c)
+                    for c in self._overlaps[name][0]])
             if name == self._trash:
                 self._paint_trash(painter, rect, radius, filled=color != empty)
             if name == self._current or name in self._ringed:
@@ -525,6 +546,29 @@ class PlateGrid(QWidget):
             painter.setBrush(QColor(255, 255, 255, 24))
             painter.drawRect(self._band)
         painter.end()
+
+    @staticmethod
+    def _paint_overlap(painter: QPainter, rect: QRectF, radius: float,
+                       colors: list[QColor]) -> None:
+        """The well in diagonal bands, a dark line between two: the steps'
+        colors can be alike."""
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, radius, radius)
+        painter.save()
+        painter.setClipPath(clip)
+        painter.translate(rect.topLeft())
+        band = 2 * rect.width() / len(colors)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for n, color in enumerate(colors):
+            start, end = n * band, (n + 1) * band
+            painter.setBrush(color)
+            painter.drawPolygon(QPolygonF([
+                QPointF(start, 0), QPointF(end, 0), QPointF(0, end),
+                QPointF(0, start)]))
+        painter.setPen(QPen(QColor(EMPTY_WELL), max(1.0, rect.width() * 0.06)))
+        for n in range(1, len(colors)):
+            painter.drawLine(QPointF(n * band, 0), QPointF(0, n * band))
+        painter.restore()
 
     @staticmethod
     def _paint_trash(painter: QPainter, rect: QRectF, radius: float, *,

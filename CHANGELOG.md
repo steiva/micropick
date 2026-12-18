@@ -10,12 +10,18 @@ the third for fixes.
 
 ## Unreleased
 
-- **Layout**, on Liquid handling's Plan and Auto pick's Plan: the wells come
-  from an Excel or CSV table in the shape of the plate, with the name of a
-  group in each well used. Liquid handling lists the groups left of the
-  plate: a click takes a group's wells, and a dot shows the steps that have
-  them. Auto pick plans every well filled in. Save blank table… makes the
-  empty table for the plate. A table of another size is refused.
+- **Groups** of wells, on Liquid handling's Plan and Auto pick's Plan: New group
+  keeps the wells chosen under a name, in a list left of the plate that is the
+  same on both. A click takes a group's wells, and a dot shows the steps that
+  have them. A group can be renamed, given other wells or deleted. Groups are
+  kept until the program closes and go with a plate moved on the Deck step.
+- **Layout**, over the plate: groups from an Excel or CSV table in the shape of
+  the plate, with the name of a group in each well used. A layout loaded again
+  replaces its own groups, never those made or changed by hand. Save blank
+  table… makes the empty table for the plate. A table of another size is
+  refused.
+- Liquid handling's Plan: a well that two steps take from, put into or mix is
+  cut into the colors of those steps, and its tooltip names them.
 - Liquid handling, one source into many wells: the tip is filled whole only
   while the wells still to do need that much. With two wells of 20 µl left it
   draws 40 µl, not 200, so a source filled with just enough does not run dry.

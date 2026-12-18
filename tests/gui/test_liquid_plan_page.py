@@ -531,7 +531,7 @@ def test_a_plate_taken_off_the_deck_makes_the_step_not_finished(app, window,
 def test_no_internal_word_is_on_the_screen(app, page):
     """LIQUID.md §4, on every text of the page, in every state of a step."""
     import re
-    banned = re.compile(r"this_well|\bhere\b|measured_bottom|location|group"
+    banned = re.compile(r"this_well|\bhere\b|measured_bottom|location"
                         r"|aspirat|dispens", re.IGNORECASE)
     _set_trash(app, page)
     page.first_step_button.click()
@@ -2013,8 +2013,8 @@ def test_a_layouts_groups_put_their_wells_in_and_out(app, tmp_path, page):
     page.add_step("move_liquid")
     page._select("dest")
     assert rows["Drug"].dots.steps == [(page.plan.steps[0].color, True)]
-    _choose_plate(page, 2)
-    assert page.groups.isHidden()
+    _choose_plate(page, 2)                          # its own, none yet
+    assert page.groups.isVisible() and not page.groups.rows
 
 
 def test_a_layout_of_another_plate_is_refused(app, tmp_path, page,
@@ -2026,7 +2026,7 @@ def test_a_layout_of_another_plate_is_refused(app, tmp_path, page,
     _choose_plate(page, 2)
     page.layout_button.load(_layout_file(tmp_path, {"A1": "x"}))
     assert toasts == ["The file is 8 × 12, the plate is 2 × 3."]
-    assert page.groups.isHidden()
+    assert not page.groups.rows
 
 
 def test_a_layout_is_shared_with_auto_picks_plan(app, window, tmp_path, page):
@@ -2035,15 +2035,109 @@ def test_a_layout_is_shared_with_auto_picks_plan(app, window, tmp_path, page):
     page.layout_button.load(_layout_file(tmp_path, {"B7": "x", "G2": "y"}))
     auto = window.pages["routine"]
     auto._choose_slot(5)
-    auto.layout_button._show_use()
-    assert auto.layout_button.use_action.text() == 'Use "layout.csv"'
     auto.plate.set_plan({"A1": 1})
-    auto.plate.set_count(4)
     auto._refresh()
-    auto.layout_button.use_action.trigger()
-    assert auto.plan() == {"B7": 4, "G2": 4}
+    assert list(auto.groups.rows) == ["x", "y"]
+    assert auto.plan() == {"A1": 1}                 # a layout plans nothing
+    auto.groups.rows["y"].click()
+    auto._count_typed("4")
+    assert auto.plan() == {"A1": 1, "G2": 4}
+    auto.groups.rows["x"].click()                   # y keeps its count
+    assert auto.plan() == {"A1": 1, "G2": 4, "B7": 4}
+    assert auto.plate.selection == {"B7"}
     auto.plate.undo()
-    assert auto.plan() == {"A1": 1}
+    assert auto.plan() == {"A1": 1, "G2": 4}
+
+
+# -- groups made by hand ----------------------------------------------------
+
+def _named(app, page, text, key=Qt.Key.Key_Return):
+    """The name's field, open, given `text` and then `key`."""
+    field = page.groups.name_field
+    app.processEvents()
+    assert field.isVisible()
+    field.setText(text)
+    QTest.keyClick(field, key)
+    app.processEvents()                  # the jog panel's, after an Enter
+
+
+def test_the_wells_chosen_become_a_group(app, page):
+    page.add_step("move_liquid")
+    page._select("dest")
+    _choose_plate(page, 5)
+    groups = page.groups
+    assert groups.none_yet.isVisible() and not groups.new_button.isEnabled()
+    _click(app, page, "A1", "B2")
+    groups.new_button.click()
+    assert groups.name_field.text() == "Group 1"
+    _named(app, page, "Control")
+    assert list(groups.rows) == ["Control"] and not groups.none_yet.isVisible()
+    assert groups.rows["Control"].isChecked()
+
+    groups.new_button.click()
+    _named(app, page, "x", Qt.Key.Key_Escape)       # not kept
+    assert list(groups.rows) == ["Control"]
+    groups.new_button.click()
+    _named(app, page, "control")                    # in use: asked again
+    assert list(groups.rows) == ["Control"] and groups.name_field.isVisible()
+    _named(app, page, "Drug")
+    assert list(groups.rows) == ["Control", "Drug"]
+
+    page.clear_button.click()
+    groups.rows["Control"].click()
+    assert page.plan.steps[0].dest.wells == ["A1", "B2"]
+
+
+def test_a_groups_menu_changes_it_and_not_the_plan(app, page):
+    session = page.session
+    page.add_step("move_liquid")
+    page._select("dest")
+    _choose_plate(page, 5)
+    _click(app, page, "A1")
+    session.add_well_group("5", "One", ["A1"])
+    page.groups.rows["One"].rename_action.trigger()
+    _named(app, page, "First")
+    assert list(page.groups.rows) == ["First"]
+    _click(app, page, "A2")
+    page.groups.rows["First"].replace_action.trigger()
+    assert session.well_groups("5")[0].wells == ("A1", "A2")
+    page.groups.rows["First"].delete_action.trigger()
+    assert not page.groups.rows and session.well_groups("5") == []
+    assert page.plan.steps[0].dest.wells == ["A1", "A2"]
+
+
+def test_groups_go_with_the_plate_that_is_moved(window):
+    session = window.session
+    session.add_well_group("5", "One", ["A1"])
+    session.move_labware(5, 6)
+    assert [g.name for g in session.well_groups("6")] == ["One"]
+    session.load_labware(resolve_definition(PLATE), 5)
+    assert session.well_groups("5") == []
+    session.unload_labware(6)
+    assert session.well_groups("6") == []
+    session.load_labware(resolve_definition(PLATE), 6)
+    assert [g.name for g in session.well_groups("6")] == ["One"]
+
+
+def test_a_well_where_two_steps_do_the_same_is_marked(app, page):
+    for source, dest in (("A1", ("B1", "B2")), ("B1", ("B2", "B3"))):
+        page.add_step("move_liquid")
+        page._select("source")
+        _choose_plate(page, 5)
+        _click(app, page, source)
+        page._select("dest")
+        _choose_plate(page, 5)
+        _click(app, page, *dest)
+    first = page.plan.steps[0]
+    # B1 is put into, then taken from: nothing is done twice there.
+    assert {w: note for w, (_c, note) in page.plate._overlaps.items()} == {
+        "B2": "also in step 1"}
+    colors = [c.name() for c in page.plate._overlaps["B2"][0]]
+    assert colors == [first.color.lower(), COLORS["plate"].lower()]
+    _done(page)
+    assert {w: note for w, (_c, note)
+            in page.overview_plate._overlaps.items()} == {
+        "B2": "in steps 1, 2"}
 
 
 def test_the_plate_changes_with_every_well_taken_out(app, page):

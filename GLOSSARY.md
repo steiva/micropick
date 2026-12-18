@@ -127,11 +127,11 @@ Which wells of a plate get cuboids, how many each, and in what order.
 _Avoid_: routine (on screen), program
 
 **Layout**:
-Which wells of a plate belong to which group, read from a table in the plate's shape. Kept for the plate it was loaded on until the plate goes or the program closes; a plan keeps only the wells chosen from it.
+A table in the plate's shape with the name of a group in each well used. Loading it puts its groups among the plate's, in place of those of the layout loaded before.
 _Avoid_: plate map, scheme
 
 **Group**:
-Wells of a layout that carry the same name, such as one treatment.
+Wells of a plate under one name, such as one treatment, to be chosen together: made from wells chosen on the plate, or loaded with a layout. A well can be in several. Kept for the plate's slot and type until the program closes; a plan keeps the wells, never the group.
 _Avoid_: condition, set
 
 **Liquid plan**:

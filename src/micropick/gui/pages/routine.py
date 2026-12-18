@@ -42,9 +42,12 @@ Picking done's **Choose plan** (`Session.plan_chosen`) puts the plan the
 run filled back on screen, not in use: Use this plan makes it again with
 nothing filled.
 
-**Layout** loads a table in the plate's shape (`core.plate_layout`): every
-well filled in is planned, its group not used, in place of the plan on
-screen, as one undo.
+**Groups** (`widgets.plate_layout`): the plate's groups, the same as on
+Liquid's Plan, left of it. A click on one is a box drawn around its wells: those
+not planned yet are planned, and all of them are selected, so the Cuboids field
+sets the group's count. A dot says the group is planned, a ring that some of it
+is. **Layout** loads groups from a table (`core.plate_layout`) and plans
+nothing.
 
 Ctrl+Z / Ctrl+Y undo and redo a change of the plan, Ctrl+A chooses every
 well.
@@ -75,7 +78,8 @@ from ..theme.icons import icon
 from ..widgets.banner import Banner
 from ..widgets.mini_deck import DeckTile, MiniDeckDropdown
 from ..widgets.plate_grid import PlateGrid, PlateTools
-from ..widgets.plate_layout import LayoutButton
+from ..widgets.plate_layout import (GroupList, LayoutButton,
+                                    PlateWithGroups)
 from ..widgets.slot_chooser import SlotChooser
 from ..widgets.toast import show_toast
 from ..shown import when_shown
@@ -154,9 +158,7 @@ class RoutinePage(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.dropdown)
         top.addStretch(1)
-        self.layout_button = LayoutButton(session, self._layout_plate, self,
-                                          reuse=True)
-        self.layout_button.loaded.connect(self._layout_loaded)
+        self.layout_button = LayoutButton(session, self._layout_plate, self)
         top.addWidget(self.layout_button)
         top.addWidget(self.tools)
         left.addLayout(top)
@@ -166,7 +168,9 @@ class RoutinePage(QWidget):
             lambda: self.session.page_requested.emit("labware"))
         reserve(self.no_plate)
         left.addWidget(self.no_plate)
-        left.addWidget(self.plate, 1)
+        self.groups = GroupList(session, self.plate, self._layout_plate, self)
+        self.plate_box = PlateWithGroups(self.plate, self.groups, self)
+        left.addWidget(self.plate_box, 1)
 
         panel = QWidget(self)
         panel.setFixedWidth(PANEL_WIDTH)
@@ -189,6 +193,7 @@ class RoutinePage(QWidget):
         session.labware_changed.connect(lambda _s: self._reload_plates())
         session.routine_changed.connect(lambda _r: self._refresh())
         session.plan_chosen.connect(self._plan_chosen)
+        session.well_groups_changed.connect(when_shown(self, self._refresh))
         # Edit plan is gray while a picking run has the robot.
         session.robot_busy_changed.connect(when_shown(self, self._refresh))
         self._install_shortcuts()
@@ -442,14 +447,6 @@ class RoutinePage(QWidget):
         return (None if plate is None
                 else (str(plate.slot), plate.ordering, plate.load_name))
 
-    def _layout_loaded(self, layout) -> None:
-        """The layout's wells, whatever their group, are the plan, each with
-        the count in the Cuboids field. One undo."""
-        text = self.cuboids.text()
-        count = int(text) if text.isdigit() and int(text) else \
-            self.plate.new_count
-        self.plate.set_plan(dict.fromkeys(layout.wells, count))
-
     def _count_typed(self, text: str) -> None:
         if text.isdigit() and 1 <= int(text) <= MAX_COUNT:
             self.plate.set_count(int(text))
@@ -696,12 +693,14 @@ class RoutinePage(QWidget):
         editable = has_plate and not in_use
         self.no_plate.setVisible(not self.session.plates())
         for widget in (self.plate, self.tools, self.layout_button,
-                       self.cuboids,
+                       self.groups, self.cuboids,
                        self.template_tile, self.new_tile, self.template_box,
                        *self.order_tiles.values()):
             widget.setEnabled(editable)
         self.dropdown.setEnabled(not in_use)
         self._show_count()
+        self.plate_box.set_groups_shown(has_plate)
+        self.groups.refresh([(COLORS["plate"], set(plan))])
 
         self.template_tile.setChecked(self._template_mode)
         self.new_tile.setChecked(not self._template_mode)

@@ -15,10 +15,12 @@ comes before Put into. A step's sections are `sections`.
 left area, the place choice; the plate from the `MiniDeckDropdown`,
 its wells clicked, the wells of other steps dim, and under it the rule of how
 sources pair with destinations (`core.liquid_plan.pairing`), warn-colored with
-what would work. **Layout** loads a table of groups for the plate
-(`core.plate_layout`); its groups are listed left of the plate
-(`widgets.plate_layout`), a click taking a group's wells in or out, and the
-steps that have it marked. Loading chooses nothing. A plate not measured shows a warning with **Measure now**
+what would work. Where several wells are asked for, the plate's groups are
+listed left of it (`widgets.plate_layout`), a click taking a group's wells in or
+out, the steps that have it marked; **Layout** loads them from a table. A well
+where two steps do the same - both take from it, put into it or mix it - is cut
+into their colors (`_overlaps`), here and in the whole plan: it is said, not
+refused. A plate not measured shows a warning with **Measure now**
 and **Use anyway**: it is not blocked, the robot then uses the plate's
 drawing. For Amount, Extras, How, a Wait and a Wait for me, their fields
 (`widgets.plan_forms`) in the middle of the room
@@ -242,6 +244,8 @@ TRASH_LEVELS = (("top", "Top"), ("center", "Middle"), ("bottom", "Bottom"))
 HEIGHTS = {"source": "take_at", "dest": "put_at", "place": "at"}
 # Sections that are one well: a click replaces it.
 ONE_WELL = ("place", TRASH)
+# The places where several steps doing the same is marked.
+REPEATS = ("source", "dest", "wells")
 
 # The heights a new step starts from (LiquidPlan.dc.html).
 TAKE_AT = Height(ref="bottom", offset_mm=2.0)
@@ -483,6 +487,8 @@ class LiquidPlanPage(QWidget):
         # A plate skipped on the Well center step.
         session.confirmations_changed.connect(self._deck_changed)
         session.robot_busy_changed.connect(when_shown(self, self._show))
+        session.well_groups_changed.connect(
+            when_shown(self, self._show_left))
         session.memo_points_changed.connect(self._memo_points_changed)
         session.stop_requested.connect(self._stop_try.set)
         session.camera_opened.connect(lambda _l: self._show_camera())
@@ -608,7 +614,6 @@ class LiquidPlanPage(QWidget):
                                         lambda: self.plate.clear(), self)
         self.layout_button = LayoutButton(self.session, self._layout_plate,
                                           self)
-        self.layout_button.loaded.connect(lambda _l: self._show_left())
         for button in (self.layout_button, self.undo_button, self.redo_button,
                        self.select_all_button, self.clear_button):
             tools.addWidget(button)
@@ -628,9 +633,8 @@ class LiquidPlanPage(QWidget):
 
         self.plate = PlateGrid(parent=box)
         self.plate.selection_changed.connect(self._wells_chosen)
-        self.groups = GroupList(box)
-        self.groups.clicked.connect(self.plate.toggle)
-        self.groups.hovered.connect(self.plate.set_ringed)
+        self.groups = GroupList(self.session, self.plate, self._layout_plate,
+                                box)
         self.plate_box = PlateWithGroups(self.plate, self.groups, box)
         column.addWidget(self.plate_box, 1)
         self.rule = QLabel(box)
@@ -776,9 +780,7 @@ class LiquidPlanPage(QWidget):
         self.overview_choice.slot_chosen.connect(self._overview_chosen)
         column.addWidget(self.overview_choice,
                          alignment=Qt.AlignmentFlag.AlignLeft)
-        self.overview_plate = PlateGrid(parent=box)
-        self.overview_plate.setAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.overview_plate = PlateGrid(read_only=True, parent=box)
         column.addWidget(self.overview_plate, 1)
         self.legend = QVBoxLayout()
         self.legend.setSpacing(2)
@@ -1426,23 +1428,20 @@ class LiquidPlanPage(QWidget):
                 else (slot, held[1].ordering, held[0].load_name))
 
     def _show_groups(self, slot: str | None) -> None:
-        """The groups of the layout loaded for the plate shown, where more
-        than one well is asked for."""
-        layout = (self.session.plate_layout(slot)
-                  if slot is not None and self.section not in ONE_WELL
-                  else None)
-        self.plate_box.set_groups_shown(layout is not None)
-        if layout is None:
+        """The plate's groups, where more than one well is asked for."""
+        shown = (self._layout_plate() is not None
+                 and self.section not in ONE_WELL)
+        self.plate_box.set_groups_shown(shown)
+        if not shown:
             self.plate.set_ringed(())
             return
-        self.groups.show_layout(layout)
         self.groups.setEnabled(not self._locked)
         steps = [(step.color, {
             well for role, place in places(step)
             if place.kind == "wells" and place.slot == slot
             and (step.id, role) != (self.open_id, self.section)
             for well in place.wells}) for step in self.plan.steps]
-        self.groups.show_state(self.plate.selection, steps)
+        self.groups.refresh(steps)
 
     def _select_all(self) -> None:
         if self.left.currentWidget() is self.question and (
@@ -1504,6 +1503,35 @@ class LiquidPlanPage(QWidget):
                 for role, place in places(step)
                 if place.kind == "wells" and place.slot == slot
                 and (step.id, role) != skip for well in place.wells}
+
+    def _overlaps(self, slot: str | None,
+                  here: tuple | None = None) -> dict[str, tuple]:
+        """Well -> (colors, words) of that plate's wells where several steps
+        do the same. `here`, (step id, role, color), is the place being
+        chosen: its wells go by it alone, in the color they are chosen in."""
+        used: dict[tuple[str, str], list[tuple[int, str, bool]]] = {}
+        for number, step in enumerate(self.plan.steps, 1):
+            for role, place in places(step):
+                if (role not in REPEATS or place.kind != "wells"
+                        or place.slot != slot):
+                    continue
+                own = here is not None and (step.id, role) == here[:2]
+                for well in place.wells:
+                    used.setdefault((well, role), []).append(
+                        (number, here[2] if own else step.color, own))
+        chosen = {well for (well, _role), uses in used.items()
+                  if any(own for _n, _c, own in uses)}
+        out: dict[str, tuple] = {}
+        for (well, _role), uses in used.items():
+            mine = any(own for _n, _c, own in uses)
+            if len(uses) < 2 or well in out or (well in chosen and not mine):
+                continue
+            numbers = [str(number) for number, _c, own in uses if not own]
+            words = (("also " if mine else "") + "in step"
+                     + ("" if len(numbers) == 1 else "s") + " "
+                     + ", ".join(numbers))
+            out[well] = ([color for _n, color, _own in uses], words)
+        return out
 
     # -- points and By hand --------------------------------------------------
 
@@ -1886,6 +1914,8 @@ class LiquidPlanPage(QWidget):
         self.plate.set_selection(self._chosen_wells(), record=False)
         self.plate.blockSignals(False)
         self.plate.set_dim_fills(self._fills(slot, (self.open_id, section)))
+        self.plate.set_overlaps(self._overlaps(
+            slot, (self.open_id, section, COLORS[color])))
         self.plate.set_trash(self.plan.trash_well(slot))
         self.plate.update()
 
@@ -2003,6 +2033,7 @@ class LiquidPlanPage(QWidget):
                 self.overview_plate.setProperty("slot", slot)
                 self.overview_plate.set_ordering(held[slot][1].ordering)
             self.overview_plate.set_fills(self._fills(slot))
+            self.overview_plate.set_overlaps(self._overlaps(slot))
             self.overview_plate.set_trash(self.plan.trash_well(slot))
         while self.legend.count():
             line = self.legend.takeAt(0).widget()

@@ -53,6 +53,7 @@ from ..config.schema import (CALIBRATION_MODULE,  # noqa: E402
                              ProfileMeta)
 from ..core.liquid_plan import LiquidPlan, SPOT_PREFIX  # noqa: E402
 from ..core.plate_layout import PlateLayout  # noqa: E402
+from ..core.well_groups import WellGroup, WellGroups  # noqa: E402
 from ..hardware import devices as camera_devices   # noqa: E402
 from ..hardware import labware                      # noqa: E402
 from ..hardware import robot_clock                  # noqa: E402
@@ -413,6 +414,8 @@ class Session(QObject):
     lock_changed = Signal(bool)
     # A step was confirmed or its confirmation dropped; see `confirm`.
     confirmations_changed = Signal()
+    # The groups of wells of a plate changed; see `well_groups`.
+    well_groups_changed = Signal()
 
     def __init__(self, options, parent: QObject | None = None):
         super().__init__(parent)
@@ -501,7 +504,8 @@ class Session(QObject):
         # key -> the robot session it was confirmed in.
         self._confirmed: dict[str, str | None] = {}
         self._chosen_plate: ChosenPlate | None = None
-        self._plate_layouts: dict[str, PlateLayout] = {}   # by labware id
+        # By (slot, load name).
+        self._well_groups: dict[tuple[str, str], WellGroups] = {}
         # When the robot was last homed from here (`home`), UTC: a tip
         # calibration measured before it is to do again.
         self.homed_at: datetime | None = None
@@ -567,20 +571,52 @@ class Session(QObject):
                                          entry.labware_id)
         self.confirm(_CHOSEN_PLATE)
 
-    # -- plate layouts -------------------------------------------------------
+    # -- groups of wells -----------------------------------------------------
     #
-    # Read from a file, in memory only, for the very plate it was loaded on:
-    # one moved or taken off has another labware id.
+    # A plate's groups (`core.well_groups`), made by hand or loaded from a
+    # layout, the same on every page that plans wells. In memory only, until
+    # the program closes, by the plate's slot and type: a plate taken off and
+    # put back, or a robot restarted, has them still. A plate moved on the
+    # Deck step takes them along (`move_labware`).
 
-    def plate_layout(self, slot) -> PlateLayout | None:
+    def _groups_of(self, slot) -> WellGroups:
+        load_name = self._labware_in(slot).load_name
+        return self._well_groups.setdefault((str(slot), load_name),
+                                            WellGroups())
+
+    def well_groups(self, slot) -> list[WellGroup]:
+        """The groups of the plate in `slot`; none for an empty one."""
         state = self.run_state
         entry = state.labware.get(str(slot)) if state is not None else None
-        return (self._plate_layouts.get(entry.labware_id)
-                if entry is not None else None)
+        return (list(self._well_groups.get((str(slot), entry.load_name), ()))
+                if entry is not None else [])
 
-    def set_plate_layout(self, slot, layout: PlateLayout) -> None:
-        entry = self.run_state.labware[str(slot)]
-        self._plate_layouts[entry.labware_id] = layout
+    def free_group_name(self, slot) -> str:
+        return self._groups_of(slot).free_name()
+
+    def add_well_group(self, slot, name: str, wells) -> None:
+        """A new group. This and the other changes raise `GroupError` with
+        the sentence for the screen."""
+        self._groups_of(slot).add(name, wells)
+        self.well_groups_changed.emit()
+
+    def rename_well_group(self, slot, name: str, new_name: str) -> None:
+        self._groups_of(slot).rename(name, new_name)
+        self.well_groups_changed.emit()
+
+    def set_well_group(self, slot, name: str, wells) -> None:
+        self._groups_of(slot).set_wells(name, wells)
+        self.well_groups_changed.emit()
+
+    def delete_well_group(self, slot, name: str) -> None:
+        self._groups_of(slot).delete(name)
+        self.well_groups_changed.emit()
+
+    def load_plate_layout(self, slot, layout: PlateLayout) -> list[str]:
+        """The layout's groups (`WellGroups.load`); the names it numbered."""
+        numbered = self._groups_of(slot).load(layout)
+        self.well_groups_changed.emit()
+        return numbered
 
     # -- memo points ---------------------------------------------------------
 
@@ -1541,6 +1577,10 @@ class Session(QObject):
                                "or drop it first.")
         definition = labware.resolve_definition(entry.load_name)
         moved = self.load_labware(definition, int(target))
+        # The target's own were of a plate that is no longer there.
+        self._well_groups[(str(int(target)), entry.load_name)] = (
+            self._well_groups.pop((str(int(source)), entry.load_name),
+                                  WellGroups()))
         self._move_off_deck(entry)
         self.refresh_run_state()
         return moved

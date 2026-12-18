@@ -645,13 +645,20 @@ tip holds.
 
 A **layout** (`core.plate_layout`: xlsx through openpyxl, or csv) is a table in the
 plate's exact shape, headers included, a group's name in each well; another size is
-refused, never laid in a corner. It is the session's, for that labware id
-(`Session.plate_layout`), in memory only; a plan keeps wells, never groups. Loading
-it (`widgets.plate_layout.LayoutButton`) chooses nothing in Liquid: `GroupList`, in
-the room left of the plate (`PlateWithGroups`, the plate not moved where there is
-room), toggles a group's wells as a row letter does, hidden where one well is asked.
-On Auto pick's Plan it replaces the plan (one undo), groups not used, the count the
-Cuboids field's. The trash's well has the trash icon on the Plan's and Run's plates
+refused, never laid in a corner. Its groups join the plate's **groups**
+(`core.well_groups`, `Session.well_groups`), made by hand too (New group: the wells
+chosen) and the same on Liquid's Plan and Auto pick's, by slot and plate type, in
+memory until the program closes, moved with the plate. A well can be in several; a
+plan keeps wells, never groups. Loading a layout
+(`widgets.plate_layout.LayoutButton`) chooses nothing and replaces only the last
+layout's groups: one renamed or given other wells is by hand from then on, and a
+name in use gives the file's a number. `GroupList`, in the room left of the plate
+(`PlateWithGroups`, the plate not moved where there is room), is there while empty
+too, hidden where one well is asked: in Liquid a click toggles a group's wells as a
+row letter does, on Auto pick's Plan it plans and selects them as a box does. In
+Liquid a well where two or more steps do the same (take, put or mix) is cut into
+their colors (`PlateGrid.set_overlaps`, its tooltip naming them), on Plan only, and
+stops nothing. The trash's well has the trash icon on the Plan's and Run's plates
 (`PlateGrid.set_trash`). A step deleted opens the one in its place.
 
 Each step but Wait and Wait for me compiles to a `core.liquid.Program`
