@@ -8,7 +8,7 @@ Versions follow `MAJOR.MINOR.PATCH`: the first number changes when a
 profile or a way of working has to change, the second for new features,
 the third for fixes.
 
-## Unreleased
+## 1.3.0 - 2026-12-18
 
 - Park says "Parked." on every page. On a page with Controls it said nothing,
   so after a home, with the head already near that corner, it could look as
