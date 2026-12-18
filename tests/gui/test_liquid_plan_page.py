@@ -1943,3 +1943,34 @@ def test_the_points_are_beside_the_picture_on_a_wide_window(app, window,
     assert _until(app, lambda: page._wide is False)
     assert page.points.y() > page.view.y()
     assert page.points.is_open()
+
+
+# -- a step deleted, and the trash on the plate -----------------------------
+
+def test_deleting_a_step_opens_the_one_left(app, page):
+    page.add_step("move_liquid")
+    page.add_step("move_liquid")
+    first, second = (step.id for step in page.plan.steps)
+    assert page.open_id == second
+    page.delete_step(second)
+    assert page.open_id == first
+    assert page.left.currentWidget() is page.question
+    page.delete_step(first)
+    assert page.left.currentWidget() is page.empty_box
+
+
+def test_deleting_another_step_leaves_the_open_one(app, page):
+    page.add_step("move_liquid")
+    page.add_step("mix")
+    first, second = (step.id for step in page.plan.steps)
+    page.delete_step(first)
+    assert page.open_id == second
+
+
+def test_the_trash_well_is_marked_on_its_plate_only(app, page):
+    _set_trash(app, page, slot=5, well="H12")
+    page.add_step("move_liquid")
+    _choose_plate(page, 5)
+    assert page.plate._trash == "H12"
+    _choose_plate(page, 2)
+    assert page.plate._trash is None

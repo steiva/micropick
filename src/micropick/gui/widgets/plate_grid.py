@@ -27,6 +27,8 @@ gives one - §12.11: only when more than one cuboid goes per well) and
 `set_current` (the white ring). The selection is drawn over those.
 `set_dim_fills` is the wells other plan steps use, toned down towards an
 empty well so they never read as chosen, and under all of the above.
+`set_trash` marks the well a liquid plan empties the tip into, with the trash
+icon over whatever color it has.
 
 `rack=True` (with `mini`) is a tip rack (TIP.md §2.3): the same footprint in
 a dark box, round tips, each in the rack, used (`set_used`: a dashed ring) or
@@ -54,7 +56,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 from ...core.routine import grid_labels
 from ..theme import COLORS, mono_font
 from ..theme.factory import secondary_button
-from ..theme.icons import icon
+from ..theme.icons import icon, pixmap
 
 __all__ = ["PlateGrid", "PlateTools", "RackLegend"]
 
@@ -67,6 +69,7 @@ PLATE_MM = (127.76, 85.48)
 WELLS_MM = (116.0, 78.0)
 DIM = 0.35             # how much of its color a dim fill keeps
 EMPTY_WELL = "#23272E"
+TRASH_ICON_PX = 40     # the most, in a big well
 RACK_PADDING = 0.05    # of the box, each side
 RACK_RADIUS = 12
 RACK_TIP = 0.8         # of its cell
@@ -117,6 +120,7 @@ class PlateGrid(QWidget):
         self._dim_fills: dict[str, QColor] = {}
         self._counts: dict[str, int] = {}
         self._current: str | None = None
+        self._trash: str | None = None
         self._hover: str | None = None
         self._press: QPointF | None = None
         self._band: QRectF | None = None
@@ -173,6 +177,10 @@ class PlateGrid(QWidget):
     def set_used(self, names) -> None:
         """A rack's tips taken and not put back."""
         self._used = set(names)
+        self.update()
+
+    def set_trash(self, name: str | None) -> None:
+        self._trash = name
         self.update()
 
     def set_current(self, name: str | None) -> None:
@@ -483,6 +491,8 @@ class PlateGrid(QWidget):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(color)
             painter.drawRoundedRect(rect, radius, radius)
+            if name == self._trash:
+                self._paint_trash(painter, rect, radius, filled=color != empty)
             if name == self._current:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(ring, max(1.5, cell * 0.08)))
@@ -508,6 +518,20 @@ class PlateGrid(QWidget):
             painter.setBrush(QColor(255, 255, 255, 24))
             painter.drawRect(self._band)
         painter.end()
+
+    @staticmethod
+    def _paint_trash(painter: QPainter, rect: QRectF, radius: float, *,
+                     filled: bool) -> None:
+        color = COLORS["text"]
+        if not filled:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(color), 1))
+            painter.drawRoundedRect(rect, radius, radius)
+        side = min(rect.width() * 0.8, TRASH_ICON_PX)
+        mark = QRectF(0, 0, side, side)
+        mark.moveCenter(rect.center())
+        image = pixmap("trash", color, max(1, round(side)))
+        painter.drawPixmap(mark, image, QRectF(image.rect()))
 
     def _paint_rack(self, painter: QPainter) -> None:
         painter.setPen(QPen(QColor(COLORS["control-border"]), 1))

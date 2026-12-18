@@ -228,6 +228,12 @@ class LiquidPlan(_Model):
                 return color
         return GROUP_COLOURS[len(self.steps) % len(GROUP_COLOURS)]
 
+    def trash_well(self, slot: str | None) -> str | None:
+        """The well of the plate in `slot` that is the trash, if one is."""
+        trash = self.trash
+        return (trash.well if trash is not None and trash.kind == "well"
+                and trash.slot == slot else None)
+
     def save(self, path: str | Path) -> None:
         write_atomic(path, self.model_dump_json(indent=2) + "\n")
 

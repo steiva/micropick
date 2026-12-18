@@ -15,6 +15,10 @@ the third for fixes.
   draws 40 µl, not 200, so a source filled with just enough does not run dry.
 - Liquid handling, Try once: draws only what its one well needs, and raises
   the tip out of the well when it is done.
+- Liquid handling: the well that is the trash is marked with the trash icon on
+  the plate, on Plan and on Run.
+- Liquid handling's Plan: deleting a step opens the one after it, not an
+  empty page.
 
 ## 1.2.1 - 2026-12-14
 

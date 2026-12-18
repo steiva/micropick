@@ -771,6 +771,10 @@ class LiquidPlanPage(QWidget):
         self.legend = QVBoxLayout()
         self.legend.setSpacing(2)
         column.addLayout(self.legend)
+        # With no plate to draw, what is left of the room goes under the
+        # legend, not between the lines.
+        self.overview_column = column
+        column.addStretch(0)
         return box
 
     def _panel(self) -> QWidget:
@@ -1021,9 +1025,15 @@ class LiquidPlanPage(QWidget):
         self.step_list.set_open(step.id)
 
     def delete_step(self, step_id: str) -> None:
+        """Another card stays open; with none, the step that took its place
+        opens, the last one after the last."""
+        index = self._index(step_id)
         plan = self._edit()
-        plan.steps = [s for s in plan.steps if s.id != step_id]
+        del plan.steps[index]
         self._commit(plan)
+        if plan.steps and self.section != TRASH and not self.open_id:
+            self.step_list.set_open(
+                plan.steps[min(index, len(plan.steps) - 1)].id)
 
     def _duplicate(self, step_id: str) -> None:
         plan = self._edit()
@@ -1833,6 +1843,7 @@ class LiquidPlanPage(QWidget):
         self.plate.set_selection(self._chosen_wells(), record=False)
         self.plate.blockSignals(False)
         self.plate.set_dim_fills(self._fills(slot, (self.open_id, section)))
+        self.plate.set_trash(self.plan.trash_well(slot))
         self.plate.update()
 
         self.not_measured.setVisible(self._warns(slot, entry, section))
@@ -1940,11 +1951,14 @@ class LiquidPlanPage(QWidget):
         self.overview_choice.set_slot(int(slot) if slot else None)
         self.overview_choice.setVisible(len(used) > 1)
         self.overview_plate.setVisible(slot is not None)
+        self.overview_column.setStretch(self.overview_column.count() - 1,
+                                        0 if slot is not None else 1)
         if slot is not None:
             if self.overview_plate.property("slot") != slot:
                 self.overview_plate.setProperty("slot", slot)
                 self.overview_plate.set_ordering(held[slot][1].ordering)
             self.overview_plate.set_fills(self._fills(slot))
+            self.overview_plate.set_trash(self.plan.trash_well(slot))
         while self.legend.count():
             line = self.legend.takeAt(0).widget()
             line.hide()

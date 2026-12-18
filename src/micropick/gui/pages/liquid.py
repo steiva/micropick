@@ -978,6 +978,8 @@ class LiquidHandlingPage(QWidget):
         in_hand = (wells[done] if self._running and done < len(wells)
                    else None)
         end.plate.set_current(in_hand)
+        end.plate.set_trash(self.plan.trash_well(place.slot)
+                            if self.plan is not None else None)
 
     def _show_end(self, end: _End, step, title: str, place: Place,
                   role: str) -> None:
