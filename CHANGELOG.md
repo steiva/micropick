@@ -10,6 +10,8 @@ the third for fixes.
 
 ## Unreleased
 
+- Auto pick's Run: Camera to dish center can be used as soon as the page is
+  open. It could stay gray until Detect cuboids was pressed.
 - **Groups** of wells, on Liquid handling's Plan and Auto pick's Plan: New group
   keeps the wells chosen under a name, in a list left of the plate that is the
   same on both. A click takes a group's wells, and a dot shows the steps that

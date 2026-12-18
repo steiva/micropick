@@ -349,6 +349,9 @@ class PickingPage(QWidget):
         session.profile_changed.connect(self._on_profile_changed)
         session.robot_state_changed.connect(lambda _s: self._refresh())
         session.robot_busy_changed.connect(self._on_robot_busy)
+        # A pose read takes no lease, and a move lets go of its lease before the
+        # panel is free: the end of either is told only here.
+        self.jog.position_changed.connect(lambda _lines: self._refresh())
         session.routine_changed.connect(self._on_routine_changed)
         session.settings_changed.connect(self._on_settings_changed)
         # The window's Stop, and Esc: see `shell.MainWindow._stop`.

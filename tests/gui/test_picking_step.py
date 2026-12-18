@@ -280,6 +280,23 @@ def test_camera_to_dish_center_is_answered_in_a_toast(app, window):
     assert len(page.jog.position_lines) == 1
 
 
+def test_camera_to_dish_center_comes_back_after_the_pose_is_read(
+        app, window, robot_free):
+    """Opening the page reads the pose, and the panel is busy meanwhile. The
+    read takes no lease, so only its end tells the page that the button can
+    be used: it stayed gray until Detect cuboids refreshed the page."""
+    page = window.picking_page
+    window.session.profile.positions[picking_page.DISH_POSITION] = (
+        200.0, 150.0, 90.0)
+    robot_free(window)
+    page.jog.refresh_position()
+    page._refresh()                            # as the page does when shown
+    assert page.jog.job_pending
+    assert not page.center_button.isEnabledTo(page)
+    robot_free(window)
+    assert page.center_button.isEnabledTo(page)
+
+
 def test_and_list_names_the_wells():
     assert picking_page.and_list(["A7"]) == "A7"
     assert picking_page.and_list(["A7", "A18"]) == "A7 and A18"
