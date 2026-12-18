@@ -766,7 +766,7 @@ StepBar: Deck ✓, Tip ✓, Well center ✓, Plan ✓ (clickable, back to Plan),
 | `gui/widgets/plate_grid.py` (or wherever PlateGrid lives) | real-proportion drawing (R5); "used by other steps" dim colors |
 | the Liquid Plan and Run pages of the redesign | rebuilt to this spec, reusing MiniDeckDropdown, PlateGrid, CameraView, JogPad, Segmented, Switch, Select, Toast and banners |
 | `tests/` | see §9 |
-| `docs/GUI_BENCH_CHECKS.md` | a section for Liquid Plan and Run |
+| `docs/dev/GUI_BENCH_CHECKS.md` | a section for Liquid Plan and Run |
 | `CLAUDE.md` | §10 |
 
 Commits:
@@ -814,7 +814,7 @@ Tests stay green after each commit.
 8. `plan_problems`: a missing trash is a plan problem, not a step problem; an
    empty source or destination is a step problem with a sentence.
 
-### Bench (in `docs/GUI_BENCH_CHECKS.md`, with a wash with the aside shift)
+### Bench (in `docs/dev/GUI_BENCH_CHECKS.md`, with a wash with the aside shift)
 
 1. Build the three-step example from the prototype by mouse only:
    - 6-well A1 → 96 A1–A12, 50 µl, pause after the first well;

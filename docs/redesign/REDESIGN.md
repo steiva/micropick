@@ -32,7 +32,7 @@ Audience: Claude Code (implementation) and Ivan (review).
   they show and how they are reached.
 - **Work in the phases of §9**, one commit per numbered item, tests green after
   each, and add a bench-check section for each phase to
-  `docs/GUI_BENCH_CHECKS.md`.
+  `docs/dev/GUI_BENCH_CHECKS.md`.
 - **If something here is unclear or conflicts with how the robot actually
   works, stop and ask.** Do not invent a flow. The calibration flows in
   particular were corrected by the users several times; the versions here are

@@ -319,7 +319,7 @@ This is the PlateGrid look from `LIQUID.md` R5, applied to tip racks:
 - `gui/pages/calibration_pipette.py`, or the redesign's Tip page;
 - the camera screen layout (`widgets/feed_row.py`);
 - tests;
-- `docs/GUI_BENCH_CHECKS.md`.
+- `docs/dev/GUI_BENCH_CHECKS.md`.
 
 **Commits:**
 

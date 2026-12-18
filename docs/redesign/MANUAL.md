@@ -494,7 +494,7 @@ Toasts (green, bottom center, about 3 s, one sentence) answer every action:
 - `gui/keys.py`;
 - `session.py`;
 - tests;
-- `docs/GUI_BENCH_CHECKS.md`.
+- `docs/dev/GUI_BENCH_CHECKS.md`.
 
 **Commits:**
 
