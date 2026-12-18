@@ -2,7 +2,7 @@
 
 Lab robot (Opentrons OT-2 gantry, pipette, upper and lower cameras) that
 picks cuboid microtissues from a dish into a plate. Design notes are in
-`docs/DESIGN.md`; bench checks for the GUI in `docs/GUI_BENCH_CHECKS.md`.
+`docs/DESIGN.md`; bench checks for the GUI in `docs/dev/GUI_BENCH_CHECKS.md`.
 
 ## Running things
 
@@ -985,12 +985,12 @@ sheets'.
 
 ### Issue tracker
 
-Issues live in GitHub Issues for steiva/micropick (`gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for steiva/micropick (`gh` CLI). See `docs/dev/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/dev/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/dev/agents/domain.md`.
