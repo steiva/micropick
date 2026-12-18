@@ -99,6 +99,22 @@ def test_parks_without_homing_from_any_page(app, window, page):
     window.hide()
 
 
+@pytest.mark.parametrize("page", ["home", "manual"])
+def test_it_says_parked_on_every_page(app, window, robot_free, page):
+    """After a home the head is a few millimeters from where Park leaves it:
+    the answer is what shows that it did something."""
+    _connect(app, window)
+    window.show()
+    window.show_page(page)
+    robot_free(window)
+    window.top.park.click()
+    robot_free(window)
+    app.processEvents()
+    assert window.toast.text() == "Parked."
+    assert window.toast.property("tone") == "answer"
+    window.hide()
+
+
 def test_refused_while_a_jog_panel_is_busy(app, window, monkeypatch):
     _connect(app, window)
     robot = window.session.robot

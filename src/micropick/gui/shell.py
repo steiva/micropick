@@ -920,7 +920,8 @@ class MainWindow(QMainWindow):
             return
         panel = self._shown_panel()
         if panel is not None and panel.run_job(
-                lambda log: Reached(motion.park(log=log))):
+                lambda log: Reached(motion.park(log=log), "Parked."),
+                what="parking the robot"):
             return
         lease = self.session.robot_lease.claim("Park")
         if lease is None:

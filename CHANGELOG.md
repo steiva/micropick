@@ -10,6 +10,9 @@ the third for fixes.
 
 ## Unreleased
 
+- Park says "Parked." on every page. On a page with Controls it said nothing,
+  so after a home, with the head already near that corner, it could look as
+  if it did not work.
 - Auto pick's Run: Camera to dish center can be used as soon as the page is
   open. It could stay gray until Detect cuboids was pressed.
 - **Groups** of wells, on Liquid handling's Plan and Auto pick's Plan: New group
