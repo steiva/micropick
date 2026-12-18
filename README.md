@@ -8,7 +8,7 @@ modules adds those capabilities: a gantry-mounted camera for workspace-wide
 detection and localization, a back-illuminated picking platform with an actuated
 dish-retaining ring, an automatic pipette calibration module, and a HEPA
 filtration unit for sterile operation on the deck. This repository contains the
-software that drives them.
+software that drives them, and the design files of the modules (`hardware/`).
 
 ## What it does
 
@@ -49,6 +49,7 @@ src/micropick/
 labware/         custom Opentrons labware definitions
 profiles/        per-installation configuration
 tests/
+hardware/        design files of the custom parts (STL, DWG) and bill of materials
 ```
 
 ## Configuration
@@ -61,3 +62,7 @@ surfacing later as a positioning error. `profiles/example/` documents the format
 
 Developed in the Folch Lab at the University of Washington. Robot communication
 uses [`opentrons-ot2-http-python-wrapper`](https://github.com/steiva/opentrons-ot2-http-python-wrapper).
+
+## License
+
+MIT (see `LICENSE`). This covers the software and the design files in `hardware/`.
