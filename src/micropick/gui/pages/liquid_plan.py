@@ -1380,7 +1380,9 @@ class LiquidPlanPage(QWidget):
             return
         self.slot = str(slot)
         place = self._shown_place()
-        if place is not None and place.wells and place.slot != self.slot:
+        # With no wells left a place still has its slot, and `_shown_slot` goes
+        # by that.
+        if place is not None and place.slot not in (None, "", self.slot):
             self._set_wells([], self.slot)
             return
         self._show_left()

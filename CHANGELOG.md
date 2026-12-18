@@ -25,6 +25,8 @@ the third for fixes.
   the plate, on Plan and on Run.
 - Liquid handling's Plan: deleting a step opens the one after it, not an
   empty page.
+- Liquid handling's Plan: another plate can be chosen again after every well of
+  the place was taken out, or after going from one plate to another and back.
 
 ## 1.2.1 - 2026-12-14
 

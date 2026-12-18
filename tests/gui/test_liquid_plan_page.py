@@ -2044,3 +2044,18 @@ def test_a_layout_is_shared_with_auto_picks_plan(app, window, tmp_path, page):
     assert auto.plan() == {"B7": 4, "G2": 4}
     auto.plate.undo()
     assert auto.plan() == {"A1": 1}
+
+
+def test_the_plate_changes_with_every_well_taken_out(app, page):
+    """A place keeps its slot when its wells are cleared: the plate chosen
+    next is still the one shown, there and back."""
+    page.add_step("move_liquid")
+    for section in ("source", "dest"):
+        page._select(section)
+        _choose_plate(page, 5)
+        _click(app, page, "B7")
+        page.clear_button.click()
+        for slot, wells in ((2, 6), (5, 96), (2, 6)):
+            _choose_plate(page, slot)
+            assert page.dropdown.slot == slot
+            assert len(page.plate.wells) == wells
