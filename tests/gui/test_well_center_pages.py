@@ -3,7 +3,7 @@ Liquid and Manual pick: saved for the plate, and read by Liquid handling."""
 
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication,   # noqa: E402
                                QMessageBox, QPushButton, QScrollArea)
 
 from micropick.config.labware import resolve_definition          # noqa: E402
-from micropick.config.schema import DeckModule, WellCenter       # noqa: E402
+from micropick.config.schema import (DeckModule, PipetteOffset,  # noqa: E402
+                                     WellCenter)
 from micropick.core.routine import Destination, Routine          # noqa: E402
 from micropick.gui.app import Options                            # noqa: E402
 from micropick.gui.pages import liquid as liquid_page            # noqa: E402
@@ -914,4 +915,38 @@ def test_each_plate_shows_its_own_last_bottom(app, session):
     assert not page.last_card.isHidden()
     page.select_plate(2, PLATE)
     assert page.last_card.isHidden()
+    page.deleteLater()
+
+
+def _calibrated(session, dx, dy):
+    """The tip on now, calibrated."""
+    profile = session.profile
+    profile.set_pipette_offset(PipetteOffset(
+        dx=dx, dy=dy, measured_at=datetime.now(timezone.utc),
+        robot_session=session.run_state.run_id,
+        tip_pickup=session.tip.pickup))
+    session.profile_changed.emit(profile)
+
+
+def test_the_next_tip_uses_the_center_shifted_by_its_calibration(app, session):
+    session.load_labware(resolve_definition(TIPS), 1)
+    session.pick_up_tip(1, "A1")
+    page = _step(app, session)
+    session.set_well_center("5", PLATE, (1.0, -0.5, -0.8), "A1", 10.0)
+    _calibrated(session, 16.6, 60.4)               # the same tip, after it
+    assert session.liquid_plates()["5"].center == (1.0, -0.5, -0.8)
+    assert page.plate_status.text() == "Measured today"
+
+    session.drop_tip_in_trash()
+    session.pick_up_tip(1, "B1")
+    page.refresh()
+    assert page.plate_status.text() == ("Measured today · not adjusted to "
+                                        "this tip")
+    assert session.liquid_plates()["5"].center == (1.0, -0.5, -0.8)
+
+    _calibrated(session, 16.3, 61.4)
+    page.refresh()
+    assert page.plate_status.text() == "Measured today"
+    assert session.liquid_plates()["5"].center == pytest.approx(
+        (0.7, 0.5, -0.8))
     page.deleteLater()

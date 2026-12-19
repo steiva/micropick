@@ -2,6 +2,7 @@
 built with the mouse, read as steps, and run through Next."""
 
 import os
+from dataclasses import replace
 import time
 
 import pytest
@@ -399,6 +400,20 @@ def test_an_unmeasured_plate_warns_with_measure_now_and_use_anyway(app, window,
     assert page.not_measured.isVisibleTo(page)
     page.measure_button.click()
     assert window.step == "well_center"
+
+
+def test_a_plate_measured_with_another_tip_warns_until_used_anyway(
+        app, window, page):
+    session = window.session
+    session.set_well_center("5", PLATE, (0.1, 0.2, 0.0), "A1", 10.0)
+    page.first_step_button.click()
+    _choose_plate(page, 5)
+    for pickup in ("p1", "p2"):                    # each other tip anew
+        session.tip = replace(session.tip, attached=True, pickup=pickup)
+        page._show()
+        assert page.not_measured.isVisibleTo(page)
+        page.use_anyway_button.click()
+        assert not page.not_measured.isVisibleTo(page)
 
 
 def test_add_a_step_lists_every_kind_with_its_help_line(app, page):

@@ -623,6 +623,25 @@ class ModuleType(BaseModel):
     height_mm: float
 
 
+class CenterTip(BaseModel):
+    """The tip a well center was measured with: which pickUpTip, in which
+    robot session, and its calibration (`PipetteOffset`), None while that tip
+    was not calibrated."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    robot_session: str
+    tip_pickup: str
+    dx: float | None = None
+    dy: float | None = None
+
+    def is_tip_of(self, other) -> bool:
+        """Whether `other`, a `CenterTip` or a `PipetteOffset`, is of this
+        same tip."""
+        return (other is not None and self.tip_pickup == other.tip_pickup
+                and self.robot_session == other.robot_session)
+
+
 class WellCenter(BaseModel):
     """Where the wells of one plate really are, measured on the deck.
 
@@ -649,6 +668,11 @@ class WellCenter(BaseModel):
     was measured, 0 for none: on another height it is not this plate's rim,
     and `DeckConfig.well_center` does not give it. None is a record from
     before it was kept, accepted as it is.
+
+    `offset` is the nozzle's, so it holds for the tip it was measured with,
+    `tip`: another sits askew its own way. `workflows.well_center.for_tip`
+    shifts it to the tip on now. None is a record from before it was kept, or
+    a tip not known.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -660,6 +684,7 @@ class WellCenter(BaseModel):
     measured_at: datetime | None = None
     depth_mm: float | None = Field(default=None, gt=0)
     module_height_mm: float | None = None
+    tip: CenterTip | None = None
 
     def describe(self) -> str:
         x, y, z = self.offset

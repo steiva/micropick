@@ -385,6 +385,14 @@ class Profile:
             if _same_tip(cal.shake_tip, offset):
                 cal.shake_tip = offset
         cal.pipette_offset = offset
+        # A plate measured with this tip, before it was calibrated or since:
+        # what its center is shifted from for the next tip.
+        measured = [c.tip for c in self.deck.well_centers
+                    if c.tip is not None and c.tip.is_tip_of(offset)]
+        for tip in measured:
+            tip.dx, tip.dy = offset.dx, offset.dy
+        if measured:
+            self.save_deck()
 
     def where(self, name: str) -> tuple[float, float, float]:
         try:

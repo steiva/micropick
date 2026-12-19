@@ -50,6 +50,10 @@ module height is not the plate's (`DeckConfig.well_center`): not measured.
 The step is done while there are plates and every one is measured
 (`tasks.step_state`).
 
+The measurement is kept with the tip it was made with, and used shifted to
+the tip on now (`well_center.for_tip`). Where one of the two was not
+calibrated the line says "not adjusted to this tip".
+
 A plate a run goes into keeps its center: Save is gray while one does
 (`well_center.run_using`). Robot commands go through the jog panel's
 `run_job`.
@@ -94,6 +98,7 @@ MAP_PX = 340
 INTRO = "A plate not measured uses its drawing."
 NO_PLATE = "No plate on the deck."
 USING_THE_DRAWING = "Not measured: using the drawing"
+NOT_ADJUSTED = "not adjusted to this tip"
 
 # Where the operator is with the selected plate, the path's items: the tip
 # to a well, centering it, lowering it, the depth and Save.
@@ -115,11 +120,13 @@ def measured_ago(center) -> str:
     return "yesterday" if days == 1 else f"{days} days ago"
 
 
-def status_text(status: str, center=None) -> str:
+def status_text(status: str, center=None, adjusted: bool = True) -> str:
     """A plate's line under the selector: "Measured today", "Measured 3
-    days ago", "Not measured: using the drawing"."""
+    days ago · not adjusted to this tip" (`Session.well_center_adjusted`),
+    "Not measured: using the drawing"."""
     if status == MEASURED:
-        return f"Measured {measured_ago(center)}".rstrip()
+        said = f"Measured {measured_ago(center)}".rstrip()
+        return said if adjusted else f"{said} · {NOT_ADJUSTED}"
     return USING_THE_DRAWING
 
 
@@ -158,6 +165,7 @@ class WellCenterPage(QWidget):
         session.robot_busy_changed.connect(when_shown(self, self.refresh))
         session.profile_changed.connect(lambda _p: self.refresh())
         session.confirmations_changed.connect(self.refresh)
+        session.tip_changed.connect(when_shown(self, self.refresh))
         self._list_plates()
 
     # -- construction --------------------------------------------------------
@@ -529,8 +537,10 @@ class WellCenterPage(QWidget):
             "" if running is None else well_center.in_use_tip(running))
         status = (session.well_center_status(*self._selected) if chosen
                   else None)
-        self.plate_status.setText(status_text(status, self._center())
-                                  if chosen else NO_PLATE)
+        self.plate_status.setText(
+            status_text(status, self._center(),
+                        session.well_center_adjusted(*self._selected))
+            if chosen else NO_PLATE)
         self._show_last()
         self._show_depth()
 

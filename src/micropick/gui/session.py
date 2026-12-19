@@ -49,7 +49,7 @@ from ..config.labware import (LabwareDefinition,       # noqa: E402
 from ..config.schema import (CALIBRATION_MODULE,  # noqa: E402
                              Calibration, CameraSpec,
                              DeckConfig, DeckModule, ModuleType,
-                             PickingConfig, WellCenter,
+                             CenterTip, PickingConfig, WellCenter,
                              ProfileMeta)
 from ..core.liquid_plan import LiquidPlan, SPOT_PREFIX  # noqa: E402
 from ..core.plate_layout import PlateLayout  # noqa: E402
@@ -70,12 +70,14 @@ from ..workflows import liquid                      # noqa: E402
 from ..workflows import manual as moves             # noqa: E402
 from ..workflows.liquid_plan import (plan_problems,  # noqa: E402
                                       try_refusal)
+from ..workflows import well_center as centers       # noqa: E402
 from ..workflows.motion import Motion               # noqa: E402
 from .detector import DetectorService              # noqa: E402
 from .labware_kinds import well_volume              # noqa: E402
 from .camera_moves import pose_slot                 # noqa: E402
 from .point_history import PointHistory             # noqa: E402
-from .readiness import DISH_POSITION, SHAKE_POSITION  # noqa: E402
+from .readiness import (DISH_POSITION, SHAKE_POSITION,  # noqa: E402
+                        tip_calibration_status)
 from .tasks import SETUP_POSITIONS, SETUP_TITLES   # noqa: E402
 
 __all__ = ["Session", "SessionError", "RunState", "Tip", "DeckProblem",
@@ -1049,15 +1051,16 @@ class Session(QObject):
 
     def liquid_plates(self) -> dict[str, liquid.Plate]:
         """The plates on the deck as a run sees them: each with its measured
-        well center, if any."""
-        profile, out = self.profile, {}
+        well center, if any, for the tip on now."""
+        out = {}
         for slot, entry, definition in self.plates():
-            center = (profile.deck.well_center(slot, entry.load_name)
-                      if profile is not None else None)
+            center = self.well_center(slot, entry.load_name)
             out[slot] = liquid.Plate(
                 slot, entry.labware_id, entry.load_name, definition.ordering,
                 tuple(center.offset) if center is not None else None,
-                center.depth_mm if center is not None else None)
+                center.depth_mm if center is not None else None,
+                centers.definition_depth(definition,
+                                         definition.ordering[0][0]))
         return out
 
     def liquid_positions(self) -> dict:
@@ -1722,7 +1725,8 @@ class Session(QObject):
                             offset=[round(float(v), 3) for v in offset],
                             well=well, measured_at=datetime.now(),
                             depth_mm=depth_mm,
-                            module_height_mm=deck.module_height(slot))
+                            module_height_mm=deck.module_height(slot),
+                            tip=self.center_tip())
         deck.well_centers = [c for c in deck.well_centers
                              if (c.slot, c.load_name) != (center.slot,
                                                           load_name)]
@@ -1746,6 +1750,34 @@ class Session(QObject):
         self.profile.save_deck()
         log.info("well depth of %s in slot %s: %g mm", load_name, slot, depth)
         self.profile_changed.emit(self.profile)
+
+    def center_tip(self) -> CenterTip | None:
+        """The tip on now, as a well center keeps it; None while no tip is
+        known to be on. With its calibration only while that holds for this
+        tip."""
+        tip, state = self.tip, self.run_state
+        if tip.attached is not True or tip.pickup is None or state is None:
+            return None
+        offset = (self.profile.calibration.pipette_offset
+                  if tip_calibration_status(self)[0] else None)
+        return CenterTip(robot_session=state.run_id, tip_pickup=tip.pickup,
+                         dx=None if offset is None else offset.dx,
+                         dy=None if offset is None else offset.dy)
+
+    def well_center(self, slot, load_name: str) -> WellCenter | None:
+        """The plate's measurement for the tip on now (`for_tip`), or None:
+        what every move into its wells goes by."""
+        if self.profile is None:
+            return None
+        return centers.for_tip(self.profile.deck.well_center(slot, load_name),
+                               self.center_tip())
+
+    def well_center_adjusted(self, slot, load_name: str) -> bool:
+        """False for a plate measured with another tip whose center cannot be
+        shifted to the one on now (`adjusted_to`)."""
+        center = (self.profile.deck.well_center(slot, load_name)
+                  if self.profile is not None else None)
+        return center is None or centers.adjusted_to(center, self.center_tip())
 
     def well_center_status(self, slot, load_name: str) -> str:
         """MEASURED or NOT_MEASURED."""

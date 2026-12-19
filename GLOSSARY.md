@@ -120,7 +120,7 @@ The last step of every task, where the work itself is done. In Manual pick it ho
 _Avoid_: Work, Picking (as a step name)
 
 **Well center**:
-The measured center of a plate's wells, one per slot and plate type. Measuring it is a step in every task, for the plates the operator chooses; a plate not measured uses its drawing. It belongs to the module height it was measured on: on another height the plate is not measured.
+The measured center of a plate's wells, one per slot and plate type. Measuring it is a step in every task, for the plates the operator chooses; a plate not measured uses its drawing. It belongs to the module height it was measured on: on another height the plate is not measured. It keeps the tip it was measured with, and is used shifted by the difference between that tip's calibration and the one's on now; with either not calibrated it is used as it is, "not adjusted to this tip".
 
 **Plate plan**:
 Which wells of a plate get cuboids, how many each, and in what order.

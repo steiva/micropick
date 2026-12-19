@@ -23,7 +23,7 @@ from ..hardware.protocols import xyz
 from .motion import Motion
 
 __all__ = ["go_to_top", "Nominal", "Measurement", "xy", "deposit_offset",
-           "plan_plate", "for_plan", "definition_depth", "measured_bottom",
+           "plan_plate", "for_tip", "adjusted_to", "for_plan", "definition_depth", "measured_bottom",
            "plate_heights", "above_bottom", "well_xy", "in_a_well", "run_using",
            "TIP_RADIUS_MM", "AT_TOP", "FORGET_TIP", "in_use_tip"]
 
@@ -63,6 +63,33 @@ def go_to_top(motion: Motion, labware_id: str, well: str, *,
     return xyz(motion.robot)
 
 
+def adjusted_to(center, tip) -> bool:
+    """Whether `center` can be used with `tip` (`config.schema.CenterTip`)
+    as it should: measured with it, or both tips calibrated. `tip` None, no
+    tip known to be on, is nothing to say about."""
+    if tip is None:
+        return True
+    then = center.tip
+    return then is not None and (then.is_tip_of(tip)
+                                 or None not in (then.dx, tip.dx))
+
+
+def for_tip(center, tip):
+    """`center` as it is for `tip`, the tip on now. The offset is the
+    nozzle's, and each tip sits on it askew its own way; the tip calibration
+    measures how, so x and y are shifted by the difference between the two
+    tips' (as `Profile.shake_pose`). The same tip shifts nothing, and neither
+    does one with no calibration to go by (`adjusted_to`)."""
+    if center is None or tip is None or not adjusted_to(center, tip):
+        return center
+    then = center.tip
+    if then.is_tip_of(tip):
+        return center
+    x, y, z = center.offset
+    return center.model_copy(update={"offset": (
+        round(x + tip.dx - then.dx, 3), round(y + tip.dy - then.dy, 3), z)})
+
+
 def xy(center) -> tuple[float, float]:
     """Where the well's center is, in x and y, from the robot's: the
     measured `WellCenter`'s, or (0, 0) - the labware definition's own - for
@@ -93,14 +120,14 @@ def plan_plate(routine, run_state) -> tuple[str, str] | None:
     return None if entry is None else (slot, entry.load_name)
 
 
-def for_plan(profile, routine, run_state):
-    """The measured well center of the plate a plate plan delivers to, or
-    None. Wherever it was measured; a picking run adds its x and y to every
+def for_plan(profile, routine, run_state, tip=None):
+    """The measured well center of the plate a plate plan delivers to, for
+    `tip` (`for_tip`), or None. Wherever it was measured; a picking run adds its x and y to every
     deposit (`deposit_offset`)."""
     plate = plan_plate(routine, run_state)
     if profile is None or plate is None:
         return None
-    return profile.deck.well_center(*plate)
+    return for_tip(profile.deck.well_center(*plate), tip)
 
 
 def definition_depth(definition, well: str) -> float | None:

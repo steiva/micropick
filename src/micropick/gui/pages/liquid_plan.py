@@ -161,6 +161,8 @@ NAME_PX = 170
 NO_PLATE = "There is no plate on the deck. Add it on the Deck step."
 NOT_MEASURED_TEXT = ("The well center of this plate was not measured. The "
                      "robot will use the plate's drawing.")
+NOT_ADJUSTED_TEXT = ("The well center of this plate was measured with another "
+                     "tip and is not adjusted to this one.")
 LOCKED = "The plan cannot change during a run."
 NO_CAMERA = ("There is no camera picture. The points and Controls still work.")
 POINTS_HELP = "Choose a point, then Use point. Right-click the picture to add one."
@@ -444,7 +446,7 @@ class LiquidPlanPage(QWidget):
         self.slot: str | None = None             # the plate a new step opens on
         self._trash_slot: str | None = None      # the plate looked at for it
         self._overview_slot: str | None = None
-        self._accepted: set[tuple[str, str]] = set()   # Use anyway
+        self._accepted: set[tuple] = set()   # Use anyway (`_warning`)
         self._locked = False
         self._typing: str | None = None          # the field of the last undo
         self._wide: bool | None = None
@@ -489,6 +491,7 @@ class LiquidPlanPage(QWidget):
         session.robot_busy_changed.connect(when_shown(self, self._show))
         session.well_groups_changed.connect(
             when_shown(self, self._show_left))
+        session.tip_changed.connect(when_shown(self, self._show_left))
         session.memo_points_changed.connect(self._memo_points_changed)
         session.stop_requested.connect(self._stop_try.set)
         session.camera_opened.connect(lambda _l: self._show_camera())
@@ -1478,8 +1481,11 @@ class LiquidPlanPage(QWidget):
     def _use_anyway(self) -> None:
         slot = self._shown_slot()
         if slot is not None:
-            self._accepted.add((slot, self._plates()[slot][0].load_name))
-            log.info("liquid plan: slot %s used with its drawing", slot)
+            warning = self._warning(slot, self._plates()[slot], self.section)
+            if warning is not None:
+                self._accepted.add(warning[1])
+                log.info("liquid plan: slot %s used as it is: %s", slot,
+                         warning[0])
         self._show_left()
 
     def _choose_trash(self) -> None:
@@ -1919,7 +1925,10 @@ class LiquidPlanPage(QWidget):
         self.plate.set_trash(self.plan.trash_well(slot))
         self.plate.update()
 
-        self.not_measured.setVisible(self._warns(slot, entry, section))
+        warning = self._warning(slot, entry, section)
+        if warning is not None:
+            self.not_measured.set_text(warning[0])
+        self.not_measured.setVisible(warning is not None)
         self.facts.setText(self._facts(slot, entry))
         self.undo_button.setEnabled(bool(self._undo) and not self._locked)
         self.redo_button.setEnabled(bool(self._redo) and not self._locked)
@@ -1941,14 +1950,20 @@ class LiquidPlanPage(QWidget):
             self.rule.style().unpolish(self.rule)
             self.rule.style().polish(self.rule)
 
-    def _warns(self, slot, entry, section: str) -> bool:
-        """A plate a step uses, not measured and not taken as it is."""
+    def _warning(self, slot, entry, section: str) -> tuple | None:
+        """(text, what Use anyway accepts) for a plate a step uses that is
+        not measured, or measured with another tip and not adjusted to the
+        one on - accepted for that tip only. None for neither."""
         if entry is None or section == TRASH:
-            return False
-        load_name = entry[0].load_name
-        return ((slot, load_name) not in self._accepted
-                and self.session.well_center_status(slot, load_name)
-                == NOT_MEASURED)
+            return None
+        session, load_name = self.session, entry[0].load_name
+        if session.well_center_status(slot, load_name) == NOT_MEASURED:
+            warning = NOT_MEASURED_TEXT, (slot, load_name)
+        elif not session.well_center_adjusted(slot, load_name):
+            warning = NOT_ADJUSTED_TEXT, (slot, load_name, session.tip.pickup)
+        else:
+            return None
+        return None if warning[1] in self._accepted else warning
 
     def _facts(self, slot, entry) -> str:
         """What the tile beside it does not say."""

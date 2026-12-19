@@ -103,7 +103,7 @@ SPOT_PREFIX = "plan-spot:"
 BY_HAND = "By hand"
 
 
-# What each height is to the engine; a bottom measured is `_level`'s.
+# What each height is to the engine; a bottom measured is `_at`'s.
 LEVELS = {"top": "top", "middle": "center", "bottom": "bottom"}
 
 
@@ -408,11 +408,24 @@ def pairs(step, plates: dict) -> list[tuple[str | None, str | None]]:
                     tos * count if len(tos) == 1 else tos))
 
 
-def _level(height: Height, slot: str, plates: dict) -> str:
+def _at(height: Height, slot: str, plates: dict) -> dict:
+    """The level and offset of a location at `height` in a well of `slot`.
+    On a plate measured, a top or a middle that comes under the drawing's
+    bottom is said from the measured bottom: the robot refuses a well command
+    there. Under the measured bottom too it is left for the robot to refuse."""
     plate = plates.get(slot)
-    if height.ref == "bottom" and plate is not None and plate.has_bottom:
-        return "measured_bottom"
-    return LEVELS[height.ref]
+    offset = _offset(height)
+    if plate is None or not plate.has_bottom:
+        return {"level": LEVELS[height.ref], "offset": offset}
+    if height.ref == "bottom":
+        return {"level": "measured_bottom", "offset": offset}
+    above = height.offset_mm + (plate.depth if height.ref == "top"
+                                else plate.depth / 2)
+    drawn = plate.drawn_depth
+    if (drawn is not None and above >= 0
+            and plate.center[2] - plate.depth + above < -drawn):
+        return {"level": "measured_bottom", "offset": [*offset[:2], above]}
+    return {"level": LEVELS[height.ref], "offset": offset}
 
 
 def _offset(height: Height) -> list[float]:
@@ -421,8 +434,7 @@ def _offset(height: Height) -> list[float]:
 
 def _each(place: Place, at: Height, plates: dict) -> Location:
     """Each well of a group on `place`'s plate."""
-    return Location(kind="this_well", level=_level(at, place.slot, plates),
-                    offset=_offset(at))
+    return Location(kind="this_well", **_at(at, place.slot, plates))
 
 
 def _fixed(plan: LiquidPlan, step, role: str, place: Place, at: Height,
@@ -436,8 +448,7 @@ def _fixed(plan: LiquidPlan, step, role: str, place: Place, at: Height,
     if place.kind == "wells":
         return Location(kind="well", slot=place.slot,
                         load_name=place.load_name, well=well or place.wells[0],
-                        level=_level(at, place.slot, plates),
-                        offset=_offset(at))
+                        **_at(at, place.slot, plates))
     name = place.point if place.kind == "point" else spot_name(step, role)
     return Location(kind="point", point=name, offset=_offset(at))
 
@@ -515,7 +526,7 @@ def _on_carrier(index: int, step, steps: list) -> Group:
 
 def compile_step(plan: LiquidPlan, index: int, plates: dict) -> Program:
     """The step at `index` as a program of its own, for `plates` by slot
-    (each with `ordering` and `has_bottom`). See "What a step compiles to".
+    (`workflows.liquid.Plate`). See "What a step compiles to".
     Raises ValueError for a step that is not one, or that is not finished:
     `workflows.liquid_plan.plan_problems` says why in words."""
     step = plan.steps[index]

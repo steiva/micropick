@@ -1250,8 +1250,9 @@ center) and kept in deck.json per slot and plate type (`WellCenter`), its
 x and y are added to every well command on that plate, so a step's sideways
 offset is from the real center - the notebook's center offset, with the
 shift aside of the cuboid left to the step, as the notebook kept them
-apart. Heights stay the robot's for top, center and bottom: a rough wash
-from the definition's bottom, whatever it is, is still one choice. The
+apart. Top is the measured rim and middle half the plate's depth under it,
+as Manual pick's Dispense has them. The robot's own bottom stays the
+definition's: a rough wash from it, whatever it is, is still one choice. The
 other is a level of its own, the measured bottom: the measured rim less the
 well depth set beside it (the definition's depth to start, the operator's
 to correct, as the notebook asked for it), so a Z offset from it is as good

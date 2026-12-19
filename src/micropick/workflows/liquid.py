@@ -20,7 +20,8 @@ robot's `move_to_well`, the same way.
 Where a plate's well center was measured (`config.schema.WellCenter`,
 handed in as `Plate.center`), its x and y are added to every well command's
 offset on that plate, so a step's sideways offset is from the real center.
-Heights stay the robot's for top, center and bottom.
+Top is the measured rim, and center half the plate's depth under it; only
+bottom stays the robot's, the measured one being a level of its own.
 
 The measured bottom (`core.liquid.MEASURED_BOTTOM`) is the measured rim less
 the depth set for the plate (`Plate.depth`), and it is not a well command:
@@ -149,7 +150,7 @@ class Plate:
     """Labware the run holds, as a program needs it. `center` is its
     measured well center, (x, y, z) from the robot's own well top, or None
     where it was not measured; `depth` the depth set for its wells, for the
-    measured bottom."""
+    measured bottom; `drawn_depth` the labware definition's."""
 
     slot: str
     labware_id: str
@@ -157,6 +158,7 @@ class Plate:
     ordering: list
     center: tuple | None = None
     depth: float | None = None
+    drawn_depth: float | None = None
 
     @property
     def has_bottom(self) -> bool:
@@ -545,7 +547,9 @@ def _to_top(robot: Robot, state: LiquidState, plates: dict[str, Plate],
     require_ok(robot.move_to_well(
         plate.labware_id, target, well_location="top", offset=offset,
         force_direct=True, verbose=False), "move to well")
-    top = location.model_copy(update={"level": "top", "offset": [x, y, up]})
+    # The location's own offset is from the measured rim (`_well_target`).
+    top = location.model_copy(update={
+        "level": "top", "offset": [x, y, round(up - cz, 3)]})
     state.at = top.key(well)
     state.last = (top, group, well)
     state.loose = False
@@ -769,8 +773,16 @@ def _well_target(location: Location, group: Group, well: str,
         return None
     plate, target = _plate_well(location, group, well, plates)
     x, y, z = (float(v) for v in location.offset)
-    cx, cy, _cz = plate.center or (0.0, 0.0, 0.0)
-    return (plate.labware_id, target, location.level,
+    cx, cy, cz = (float(v) for v in (plate.center or (0.0, 0.0, 0.0)))
+    level = location.level
+    if level == "top":
+        z += cz
+    elif level == "center" and plate.has_bottom:
+        # Half the plate's own depth under its rim, not the drawing's.
+        level, z = "top", z + cz - float(plate.depth) / 2
+    elif level == "center":
+        z += cz
+    return (plate.labware_id, target, level,
             (round(x + float(cx), 3), round(y + float(cy), 3), round(z, 3)))
 
 

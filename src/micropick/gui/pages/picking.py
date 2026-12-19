@@ -922,7 +922,7 @@ class PickingPage(QWidget):
         """The plan's plate's measured well center (`well_center.for_plan`)."""
         session = self.session
         return well_center.for_plan(session.profile, session.routine,
-                                    session.run_state)
+                                    session.run_state, session.center_tip())
 
     def _start_question(self) -> QMessageBox:
         """"Start picking?", the two sentences and nothing of the run's

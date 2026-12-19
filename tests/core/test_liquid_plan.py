@@ -22,6 +22,9 @@ ORDERING = [["A1", "B1"], ["A2", "B2"], ["A3", "B3"]]
 class _Plate:
     ordering: list
     has_bottom: bool = False
+    center: tuple = (0.0, 0.0, 0.0)
+    depth: float = 10.0
+    drawn_depth: float = 10.0
 
 
 PLATES = {"5": _Plate(ORDERING), "2": _Plate([["A1"]]),

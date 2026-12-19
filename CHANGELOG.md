@@ -8,6 +8,16 @@ Versions follow `MAJOR.MINOR.PATCH`: the first number changes when a
 profile or a way of working has to change, the second for new features,
 the third for fixes.
 
+## Unreleased
+
+- A plate's measured well center follows the tip. It was found with one tip, and
+  the next one sits differently on the pipette; its X and Y are now shifted by the
+  difference between the two tip calibrations, in every task. Where one of the
+  tips was not calibrated, and for plates measured before this version, the
+  center is used as it was and the program says "not adjusted to this tip".
+- Liquid handling: Top and Middle are measured from the plate's measured height.
+  They went by the drawing, and only Bottom used the measurement.
+
 ## 1.3.0 - 2026-12-18
 
 - Park says "Parked." on every page. On a page with Controls it said nothing,

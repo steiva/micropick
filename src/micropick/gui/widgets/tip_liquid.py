@@ -381,7 +381,7 @@ class TipLiquidBox(QWidget):
             return go, "the dish center"
         slot, labware_id, definition = self._plate
         well = self._well
-        center = session.profile.deck.well_center(slot, definition.load_name)
+        center = session.well_center(slot, definition.load_name)
         dx, dy = well_center.xy(center)
 
         def go(log_):

@@ -732,10 +732,22 @@ was measured, and every page reads it the same way:
 the plate plan's plate's center (`for_plan`). While a run goes into a plate
 (its lease's `plates`), that plate's center is neither forgotten nor its
 depth changed (`well_center.run_using`).
+A measurement is the nozzle's, so it keeps its tip (`WellCenter.tip`, a `CenterTip`:
+the pick-up, the robot session and its calibration, filled in when that tip is
+calibrated later, `Profile.set_pipette_offset`), and every move asks
+`Session.well_center` (a picking run `for_plan(..., tip)`), never
+`DeckConfig.well_center`: x and y shifted by the difference to the tip calibrated
+now (`well_center.for_tip`), the same tip shifting nothing. With either tip not
+calibrated, or a record from before, it is used as it is and said: "Measured 3 days
+ago · not adjusted to this tip" on Well center, and a banner on Liquid's Plan whose
+Use anyway holds for that tip.
+In Liquid, Top is the measured rim and Middle half the plate's depth under it
+(`liquid._well_target`), under the drawing's bottom reached as the measured bottom
+(`liquid_plan._at`).
 A measurement belongs to the height of the module in its slot when taken
 (`WellCenter.module_height_mm`, 0 for none; a record from before has none
 and is accepted): on another height `DeckConfig.well_center`, the one place
-every reader asks, does not give it, so the plate reads "Not measured: using the
+`Session.well_center` too asks, does not give it, so the plate reads "Not measured: using the
 drawing" in every task and nothing uses it. A measured plate shows "Last time:
 Z 66.40 mm · 3 days ago" (`well_center.measured_bottom`: the drawing's well top on
 the module, the measured rim, less the depth), as information, in every task.

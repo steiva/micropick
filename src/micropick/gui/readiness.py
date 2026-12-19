@@ -227,7 +227,8 @@ def _status(session) -> dict[str, tuple[bool, str, bool]]:
         else:
             detail = f"In slot {slot}."
             center = well_center.for_plan(session.profile, session.routine,
-                                          session.run_state)
+                                          session.run_state,
+                                          session.center_tip())
             if center is not None:
                 x, y, _z = center.offset
                 detail += (f" Measured well center "

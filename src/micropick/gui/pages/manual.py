@@ -1928,9 +1928,7 @@ class ManualPage(QWidget):
     # -- the well center ----------------------------------------------------------
 
     def _well_center(self, slot, load_name):
-        profile = self.session.profile
-        return (profile.deck.well_center(slot, load_name)
-                if profile is not None else None)
+        return self.session.well_center(slot, load_name)
 
     # -- the worker ----------------------------------------------------------------
 
