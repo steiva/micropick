@@ -603,6 +603,7 @@ Written and exercised on mocks; both calibrations have run on the bench.
 | `hardware/labware` | custom definitions, upload, load |
 | `hardware/mock` | robot, camera, and a synthetic ArUco scene |
 | `core/vision/cuboids` | detection, per-box Otsu, shape filters, rejection labels |
+| `core/vision/classical` | the detector without a model: every object of any size, and the occupancy mask (`PickingConfig.detector`) |
 | `core/vision/bubbles` | separating a bubble from a solid on two optical features |
 | `core/vision/floaters` | centroid motion against a measured noise floor |
 | `workflows/calibrate_camera` | probe, plan, sweep, fit |

@@ -38,8 +38,10 @@ from . import bubbles
 
 __all__ = [
     "detect_boxes", "otsu_contour", "contour_metrics", "build_cuboid_df",
-    "add_derived", "select_pickable", "roi_mask",
-    "REJECT_REASONS", "STAGE_COLUMNS", "label_rejections", "reject_counts",
+    "add_derived", "select_pickable", "shape_windows", "roi_mask",
+    "filled_area", "local_scale", "size_shift",
+    "REJECT_REASONS", "STAGE_COLUMNS", "WINDOWS", "label_rejections",
+    "reject_counts", "window_counts",
     "temporal_variance", "analyze_mask", "check_distance_from_center",
     "detect_floater_zones", "in_zones", "drop_in_zones",
     "center_crop", "center_crop_box",
@@ -56,11 +58,21 @@ __all__ = [
 # are the problem. Nothing is lost either way, because `label_rejections` also
 # returns the four tests as independent columns, so no count depends on the order
 # and it can be changed later without invalidating recorded data.
-REJECT_REASONS = ("shape", "bubble", "floater", "crowded")
+#
+# `too_large` is the classical detector's alone and comes first: a large piece
+# fails the size window too, and "shape" would hide the one thing the operator
+# has to see, that the large pieces are known.
+REJECT_REASONS = ("too_large", "shape", "bubble", "floater", "crowded")
 
 # The four tests behind those reasons, kept per row. `shape_ok` is the only one
 # stated positively, because that is the direction `select_pickable` answers in.
-STAGE_COLUMNS = ("shape_ok", "is_bubble", "in_floater_zone", "crowded")
+STAGE_COLUMNS = ("too_large", "shape_ok", "is_bubble", "in_floater_zone",
+                 "crowded")
+
+# The windows behind `shape_ok`, each kept per row as `out_<name>`, so that the
+# effect of relaxing one of them can be read off the counts.
+WINDOWS = ("size", "aspect_ratio", "circularity", "solidity", "radial_cv",
+           "dish")
 
 
 # ---------------------------------------------------------------------------
@@ -81,16 +93,29 @@ def detect_boxes(model, frame: np.ndarray, cfg: PickingConfig):
     return r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy()
 
 
+def _padded_box(shape, box, pad: int):
+    """The box grown by `pad` and cut to the frame: where Otsu runs."""
+    H, W = shape[:2]
+    x1, y1, x2, y2 = (int(v) for v in box)
+    return max(0, x1 - pad), max(0, y1 - pad), min(W, x2 + pad), min(H, y2 + pad)
+
+
+def _at_box_edge(shape, box, pad: int, cnt) -> bool:
+    """Whether a contour reaches the padded box's edge: the object goes on
+    past it, and its outline and size are cut short."""
+    X1, Y1, X2, Y2 = _padded_box(shape, box, pad)
+    pts = cnt.reshape(-1, 2)
+    return bool((pts.min(axis=0) <= (X1, Y1)).any()
+                or (pts.max(axis=0) >= (X2 - 1, Y2 - 1)).any())
+
+
 def otsu_contour(gray: np.ndarray, box, pad: int = 6, open_k: int = 3):
     """Otsu inside one box -> the contour in frame coordinates, or None.
 
     The component covering the box center is taken, so the cuboid in the middle
     wins over a rim or a neighbour touching the box from the side.
     """
-    H, W = gray.shape
-    x1, y1, x2, y2 = (int(v) for v in box)
-    X1, Y1 = max(0, x1 - pad), max(0, y1 - pad)
-    X2, Y2 = min(W, x2 + pad), min(H, y2 + pad)
+    X1, Y1, X2, Y2 = _padded_box(gray.shape, box, pad)
     crop = gray[Y1:Y2, X1:X2]
     if crop.size == 0:
         return None
@@ -117,8 +142,24 @@ def otsu_contour(gray: np.ndarray, box, pad: int = 6, open_k: int = 3):
     return (cnt + np.array([[X1, Y1]], dtype=np.int32)).astype(np.int32)
 
 
+def filled_area(cnt) -> int:
+    """Pixels inside a contour, its own included. `cv2.contourArea` runs
+    through the centers of the border pixels, so it leaves out half of each:
+    about a tenth of an object 16 px across, and more of a smaller one."""
+    pts = np.asarray(cnt).reshape(-1, 1, 2)
+    x, y, w, h = cv2.boundingRect(pts)
+    mask = np.zeros((h, w), np.uint8)
+    cv2.drawContours(mask, [pts - np.array([[[x, y]]], pts.dtype)], -1, 1, -1)
+    return int(mask.sum())
+
+
 def contour_metrics(cnt):
     """Geometry of one contour (frame coordinates) -> dict, or None if degenerate.
+
+    `area` is the polygon's, which the shape measures are defined on;
+    `area_px` is the pixel count, which the size is taken from. `rect_px` is
+    minAreaRect as (long, short, angle of the long side), through the border
+    pixels' centers like the polygon.
 
     radial_cv is the spread of vertex distance from the centroid, a symmetry
     measure that accepts both a circle and a square while rejecting ragged blobs.
@@ -132,13 +173,15 @@ def contour_metrics(cnt):
         return None
 
     cx, cy = M['m10'] / M['m00'], M['m01'] / M['m00']
-    (_, _), (rw, rh), _ = cv2.minAreaRect(cnt)
+    (_, _), (rw, rh), angle = cv2.minAreaRect(cnt)
+    long_angle = np.deg2rad(angle if rw >= rh else angle + 90.0)
     hull_a = cv2.contourArea(cv2.convexHull(cnt))
     pts = cnt.reshape(-1, 2).astype(np.float32)
     rad = np.hypot(pts[:, 0] - cx, pts[:, 1] - cy)
 
     return dict(
-        cX=cx, cY=cy, contour=cnt, area=area,
+        cX=cx, cY=cy, contour=cnt, area=area, area_px=filled_area(cnt),
+        rect_px=(max(rw, rh), min(rw, rh), float(long_angle)),
         aspect_ratio=max(rw, rh) / max(min(rw, rh), 1e-6),
         circularity=4 * np.pi * area / (per * per),
         solidity=area / hull_a if hull_a > 0 else 0.0,
@@ -178,6 +221,9 @@ def build_cuboid_df(gray: np.ndarray, boxes, confs, roi_mask=None,
         if roi_mask is not None and roi_mask[int(mt['cY']), int(mt['cX'])] == 0:
             continue
         mt['conf'] = float(cf)
+        # Flagged, not rejected: Otsu sees only the box, so an object larger
+        # than its box is measured short.
+        mt['at_box_edge'] = _at_box_edge(gray.shape, box, pad, cnt)
 
         f = bubbles.bubble_features(gray, cnt, center=(mt['cX'], mt['cY']),
                                     core_r=bubble_core_r,
@@ -196,16 +242,54 @@ def build_cuboid_df(gray: np.ndarray, boxes, confs, roi_mask=None,
 # derived quantities and selection
 # ---------------------------------------------------------------------------
 
+def local_scale(pixel_map, u: float, v: float) -> tuple[float, float]:
+    """Millimeters per pixel along x and y at a pixel, held to the swept
+    area: the map is a cubic polynomial, and past its bounds it answers with
+    a plausible wrong number. Outside, the scale at the nearest edge."""
+    bounds = getattr(getattr(pixel_map, "config", None), "bounds", None)
+    if bounds is not None:
+        u = min(max(float(u), bounds[0]), bounds[2])
+        v = min(max(float(v), bounds[1]), bounds[3])
+    sx, sy = pixel_map.mm_per_px(u, v)
+    return float(sx), float(sy)
+
+
+def _add_measured_sizes(df: pd.DataFrame, pixel_map) -> None:
+    """Sizes from the pixel count and the scale at each object."""
+    scales = np.array([local_scale(pixel_map, x, y)
+                       for x, y in zip(df.cX, df.cY)]).reshape(-1, 2)
+    area_mm2 = df.area_px.to_numpy(float) * scales[:, 0] * scales[:, 1]
+    df['diameter_corrected'] = 2000.0 * np.sqrt(area_mm2 / np.pi)
+    long_um, short_um = [], []
+    for (long_px, short_px, angle), (sx, sy) in zip(df.rect_px, scales):
+        c, s = np.cos(angle), np.sin(angle)
+        # One pixel more: from the outer edges of the border pixels, not
+        # from their centers.
+        long_um.append(1000.0 * (long_px + 1) * np.hypot(c * sx, s * sy))
+        short_um.append(1000.0 * (short_px + 1) * np.hypot(s * sx, c * sy))
+    df['long_side_um'], df['short_side_um'] = long_um, short_um
+
+
 def add_derived(df: pd.DataFrame, size_ratio: float, one_d_ratio: float,
-                circle_center) -> pd.DataFrame:
+                circle_center, pixel_map=None,
+                corrected: bool = False) -> pd.DataFrame:
     """Physical size, nearest-neighbour distance and distance to the dish center.
 
-    size_ratio and one_d_ratio are passed in rather than read from a global; the
-    pixel map that supersedes them is applied by the caller, not here.
+    size_ratio and one_d_ratio are the scale at the dish center. With a
+    `pixel_map` the sizes are also taken from the pixel count and the scale
+    where each object is (`diameter_corrected`, `long_side_um`,
+    `short_side_um`), and `corrected` makes that diameter the one the size
+    window judges. `diameter_polygon` is always the older one, polygon area
+    at the dish center's scale, so the two can be compared (`size_shift`).
     """
     if len(df) == 0:
         return df
-    df['diameter_microns'] = 2 * np.sqrt((df.area * size_ratio * 10e5) / np.pi)
+    df['diameter_polygon'] = 2 * np.sqrt((df.area * size_ratio * 10e5) / np.pi)
+    if pixel_map is not None:
+        _add_measured_sizes(df, pixel_map)
+    df['diameter_microns'] = (df.diameter_corrected
+                              if corrected and pixel_map is not None
+                              else df.diameter_polygon)
 
     xy = df[['cX', 'cY']].values
     if len(xy) > 1:
@@ -220,21 +304,38 @@ def add_derived(df: pd.DataFrame, size_ratio: float, one_d_ratio: float,
     return df
 
 
+def size_shift(df: pd.DataFrame) -> str:
+    """How far the corrected diameters are from the older ones, for the log."""
+    if len(df) == 0 or "diameter_corrected" not in df:
+        return ""
+    old, new = df.diameter_polygon, df.diameter_corrected
+    shift = 100.0 * (new / old - 1.0)
+    return (f"diameters old median {old.median():.0f} um, corrected "
+            f"{new.median():.0f} um, shift median {shift.median():+.1f} % "
+            f"(10-90 %: {shift.quantile(0.1):+.1f} to "
+            f"{shift.quantile(0.9):+.1f} %)")
+
+
+def shape_windows(df: pd.DataFrame, cfg: PickingConfig) -> dict:
+    """Each shape and position window on its own -> {name: rows inside}."""
+    return {
+        "size": df.diameter_microns.between(*cfg.cuboid_size_threshold),
+        "aspect_ratio": df.aspect_ratio.between(*cfg.aspect_ratio_window),
+        "circularity": df.circularity.between(*cfg.circularity_window),
+        "solidity": df.solidity >= cfg.min_solidity,
+        "radial_cv": df.radial_cv <= cfg.max_radial_cv,
+        "dish": df.distance_to_center <= cfg.circle_radius,
+    }
+
+
 def select_pickable(df: pd.DataFrame, cfg: PickingConfig):
     """Boolean mask of rows inside every shape and position window."""
-    return (
-        df.diameter_microns.between(*cfg.cuboid_size_threshold) &
-        df.aspect_ratio.between(*cfg.aspect_ratio_window) &
-        df.circularity.between(*cfg.circularity_window) &
-        (df.solidity >= cfg.min_solidity) &
-        (df.radial_cv <= cfg.max_radial_cv) &
-        (df.distance_to_center <= cfg.circle_radius)
-    )
+    return np.logical_and.reduce(list(shape_windows(df, cfg).values()))
 
 
 def label_rejections(df: pd.DataFrame, cfg: PickingConfig,
                      floater_zones=()) -> pd.DataFrame:
-    """Why each detection is not eligible: the four tests, and one reason.
+    """Why each detection is not eligible: the tests, and one reason.
 
     Returns a frame indexed like `df` carrying `STAGE_COLUMNS` as independent
     booleans, the bubble `margin`, and a `reject_reason` string that is `""` for
@@ -260,20 +361,36 @@ def label_rejections(df: pd.DataFrame, cfg: PickingConfig,
     `bubble_filter_enabled` gates only the rejection. `is_bubble` and `margin`
     are filled in either way, so a run with the filter off still records how many
     bubbles were there and what switching it on would have cost.
+
+    Two tests follow the detector (`cfg.detector`). Classical: `too_large` by
+    the long side, and crowded by the room from edge to edge, to anything in
+    the occupancy mask (`edge_clearance_mm`). YOLO: nothing is too large but
+    by the size window, and crowded is the distance between centers.
     """
     if len(df) == 0:
         return pd.DataFrame({
             **{c: pd.Series(dtype=bool) for c in STAGE_COLUMNS},
+            **{f"out_{w}": pd.Series(dtype=bool) for w in WINDOWS},
             "margin": pd.Series(dtype=float),
             "reject_reason": pd.Series(dtype=object),
         })
 
-    shape_ok = np.asarray(select_pickable(df, cfg), dtype=bool)
+    windows = {name: np.asarray(ok, dtype=bool)
+               for name, ok in shape_windows(df, cfg).items()}
+    shape_ok = np.logical_and.reduce(list(windows.values()))
     is_bubble = np.asarray(bubbles.select_bubbles(df, cfg), dtype=bool)
     in_zone = in_zones(df, floater_zones)
-    crowded = np.asarray(df.min_dist_mm <= cfg.minimum_distance, dtype=bool)
+    if cfg.detector == "classical":
+        too_large = np.asarray(
+            df.long_side_um > 1000.0 * cfg.max_long_side_mm, dtype=bool)
+        crowded = np.asarray(
+            df.edge_clearance_mm < cfg.min_edge_clearance_mm, dtype=bool)
+    else:
+        too_large = np.zeros(len(df), dtype=bool)
+        crowded = np.asarray(df.min_dist_mm <= cfg.minimum_distance, dtype=bool)
 
-    tests = {"shape": ~shape_ok,
+    tests = {"too_large": too_large,
+             "shape": ~shape_ok,
              "bubble": is_bubble & bool(cfg.bubble_filter_enabled),
              "floater": in_zone,
              "crowded": crowded}
@@ -281,8 +398,10 @@ def label_rejections(df: pd.DataFrame, cfg: PickingConfig,
                        default="")
 
     return pd.DataFrame({
+        "too_large": too_large,
         "shape_ok": shape_ok, "is_bubble": is_bubble,
         "in_floater_zone": in_zone, "crowded": crowded,
+        **{f"out_{name}": ~ok for name, ok in windows.items()},
         "margin": bubbles.bubble_margin(df, cfg).values,
         # object dtype, not the fixed-width string numpy hands back: a longer
         # reason added later would otherwise be silently truncated
@@ -304,6 +423,22 @@ def reject_counts(df: pd.DataFrame) -> dict:
     r = df["reject_reason"]
     return {"accepted": int((r == "").sum()),
             **{name: int((r == name).sum()) for name in REJECT_REASONS}}
+
+
+def window_counts(df: pd.DataFrame) -> dict:
+    """{window: (outside it, outside it alone)}, what `shape` is made of.
+
+    An object can be outside several, so the first numbers do not add up to
+    the `shape` count. The second is what relaxing that window alone gives
+    back, as far as the shape goes.
+    """
+    out = {name: (0, 0) for name in WINDOWS}
+    if len(df) == 0 or "out_size" not in df:
+        return out
+    flags = df[[f"out_{name}" for name in WINDOWS]].to_numpy(dtype=bool)
+    alone = flags.sum(axis=1) == 1
+    return {name: (int(flags[:, i].sum()), int((flags[:, i] & alone).sum()))
+            for i, name in enumerate(WINDOWS)}
 
 
 def roi_mask(gray: np.ndarray, cfg: PickingConfig,

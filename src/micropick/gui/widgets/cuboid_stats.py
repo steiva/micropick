@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHeaderView,
                                QLabel, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from ...core.vision.cuboids import REJECT_REASONS, window_counts
 from ..theme import COLORS, SPACING
 from .size_histogram import (INSIDE, INSIDE_ALPHA, OUTSIDE_ALPHA, WINDOW_EDGE,
                              SizeHistogram, themed_plot)
@@ -55,7 +56,18 @@ MEASURES = (
      lambda c: (None, c.circle_radius)),
 )
 
-REASONS = ("shape", "bubble", "floater", "crowded")
+# The nearest neighbor is judged edge to edge by the classical detector.
+EDGE_CLEARANCE = ("edge_clearance_mm", "Edge clearance", "mm",
+                  lambda c: (c.min_edge_clearance_mm, None))
+
+
+def _measures(cfg):
+    """MEASURES as the detector in `cfg` judges them, in the same places."""
+    if cfg.detector != "classical":
+        return MEASURES
+    return tuple(EDGE_CLEARANCE if m[0] == "min_dist_mm" else m
+                 for m in MEASURES)
+
 
 
 def _window_text(low, high, unit: str) -> str:
@@ -158,13 +170,16 @@ class CuboidStats(QWidget):
             return
         self.counts.setText(self._counts(detection))
         df = detection.df
-        for row, (column, name, unit, window_of) in enumerate(MEASURES):
+        for row, (column, name, unit, window_of) in enumerate(_measures(cfg)):
             low, high = window_of(cfg)
+            plot = self.plots.get(MEASURES[row][0])
+            if plot is not None:
+                plot.setTitle(name, color=COLORS["text-2"], size="10pt")
             values = (df[column].to_numpy(dtype=float) if column in df
                       else np.empty(0))
             values = values[np.isfinite(values)]
             if column != "diameter_microns":
-                self._draw(self.plots[column], values, low, high)
+                self._draw(plot, values, low, high)
             self._row(row, name, unit, values, low, high,
                       missing=column not in df)
 
@@ -178,10 +193,13 @@ class CuboidStats(QWidget):
                       f"{len(detection.bubbles)} bubbles"]
         text = " · ".join(parts)
         counts = detection.counts or {}
-        rejected = [f"{reason} {counts[reason]}" for reason in REASONS
-                    if reason in counts]
+        rejected = [f"{reason.replace('_', ' ')} {counts[reason]}"
+                    for reason in REJECT_REASONS if reason in counts]
         if rejected:
             text += "\nRejected: " + ", ".join(rejected)
+            text += "\nOutside each window (that one alone): " + ", ".join(
+                f"{name.replace('_', ' ')} {out} ({alone})"
+                for name, (out, alone) in window_counts(df).items())
         if detection.notes:
             text += "\n" + " ".join(detection.notes)
         return text

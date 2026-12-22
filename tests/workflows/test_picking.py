@@ -651,3 +651,73 @@ def test_the_dish_is_stirred_where_the_tip_on_now_meets_the_hole():
         assert not any(p[:2] == (335.5, 223.0) for p in robot.log)
     finally:
         camera.close()
+
+
+# ---------------------------------------------------------------------------
+# the classical detector
+# ---------------------------------------------------------------------------
+
+class _Lines:
+    def __init__(self):
+        self.lines = []
+
+    def log(self, message):
+        self.lines.append(message)
+
+
+class _NoModel:
+    """Fails the test if the model is asked for anything."""
+
+    def predict(self, *a, **kw):
+        raise AssertionError("the classical detector asked the model")
+
+
+def test_a_classical_run_needs_no_model_and_says_what_it_is():
+    """The whole cycle on the occupancy mask: one cuboid caught, one that
+    stays counted as a miss, and the log naming the detector."""
+    dish = Dish()
+    dish.add(1, (300, 350))
+    dish.add(2, (600, 350), will_miss=True)
+    routine = Routine(Destination.coordinates([(200.0, 200.0)]),
+                      {(200.0, 200.0): 2})
+    cfg = relaxed_config(detector="classical", max_long_side_mm=3.0,
+                         circle_radius=320)
+    log = _Lines()
+    session, robot, camera = make_session(dish, routine, cfg, logger=log)
+    session.detector = _NoModel()
+    try:
+        events = drive(session, until=lambda ev: ev.kind == "deposited_back")
+        assert len(aspirates(robot)) == 2
+        prog = routine._progress[(200.0, 200.0)]
+        assert prog.delivered == 1 and prog.missed == 1
+        analyzed = next(ev for ev in events if ev.kind == "analyzed")
+        assert analyzed.data["detector"] == "classical"
+        assert "debris" in analyzed.view.overlays
+        assert log.lines[0].startswith("detector=classical")
+        assert "classical detector" in log.lines[0]
+        assert any(line.startswith("sizes ") for line in log.lines)
+        assert any(line.startswith("windows ") for line in log.lines)
+    finally:
+        camera.close()
+
+
+def test_a_cuboid_merged_with_its_neighbor_is_a_miss():
+    """No detection sits where it was, and the place is still occupied: it is
+    not in the tip."""
+    dish = Dish()
+    dish.add(1, (300, 350))
+    routine = Routine(Destination.coordinates([(200.0, 200.0)]),
+                      {(200.0, 200.0): 1})
+    cfg = relaxed_config(detector="classical", max_long_side_mm=3.0,
+                         circle_radius=320)
+    session, _robot, camera = make_session(dish, routine, cfg)
+    try:
+        drive(session, until=lambda ev: ev.kind == "analyzed")
+        before = session._scene
+        merged = np.full((H, W, 3), 20, np.uint8)
+        cv2.rectangle(merged, (282, 332), (400, 368), (220, 220, 220), -1)
+        session._run_pipeline(merged)
+        assert session._missed_at() == [None]
+        assert session._check_occupancy(before, [None])[0] is not None
+    finally:
+        camera.close()

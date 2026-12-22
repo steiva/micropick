@@ -38,9 +38,9 @@ from ..theme import SPACING
 from ..theme.factory import (Section, double_spin_box, heading, quiet_button,
                              spin_box)
 from .overlays import SheetWindow
-from .picking_fields import (ADVANCED_GROUPS, BIG_CHANGE, BOUNDS, FIELDS,
-                             FLOATER_MODE,
-                             MAIN, MISS_POLICY, RUN, STEPS)
+from .picking_fields import (ADVANCED_GROUPS, BIG_CHANGE, BOUNDS, DETECTOR,
+                             FIELDS, FLOATER_MODE,
+                             MAIN, MISS_POLICY, POLARITY, RUN, STEPS)
 
 __all__ = ["PickingSettingsSheet", "field_widget", "TROUBLE"]
 
@@ -50,7 +50,8 @@ TROUBLE = "#f0a030"
 # Fields the schema has and `picking_fields` does not describe yet.
 OTHER = "Other"
 LABEL_WIDTH = 230
-LABELS = {"miss_policy": MISS_POLICY, "floater_mode": FLOATER_MODE}
+LABELS = {"miss_policy": MISS_POLICY, "floater_mode": FLOATER_MODE,
+          "detector": DETECTOR, "classical_polarity": POLARITY}
 
 log = logging.getLogger(__name__)
 
