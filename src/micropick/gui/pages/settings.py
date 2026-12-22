@@ -37,6 +37,9 @@ Inference: Auto, CPU or GPU for the machine learning models
 runs on. A change unloads the cuboid detector, so the next page that needs
 it loads it on the new device.
 
+Cuboid detection: the trained model or the classical detector
+(`AppSettings.detector`), for every task that finds cuboids.
+
 Beside them, in a column of its own, what belongs to the loaded profile and
 is set as seldom: which machine learning models it uses, and what its
 calibration holds. These are written into the profile the moment they are
@@ -70,6 +73,7 @@ from ..theme.factory import (card, combo_box, double_spin_box, heading,
                              secondary_button, spin_box)
 from ..widgets.controls import Segmented
 from ..widgets.jog_panel import HOME_DETAIL, HOME_TITLE
+from ..widgets.picking_fields import DETECTOR
 from ..widgets.overlays import SheetWindow
 from ..workers import Worker
 from ..shown import when_shown
@@ -159,6 +163,7 @@ class SettingsPage(QWidget):
         column.addWidget(self._clips_card())
         column.addWidget(self._sweep_card())
         column.addWidget(self._tip_card())
+        column.addWidget(self._detection_card())
         column.addWidget(self._inference_card())
         column.addWidget(self._keys_card())
         column.addStretch(1)
@@ -502,6 +507,23 @@ class SettingsPage(QWidget):
         self._show_sweep(AppSettings())
         self._edited()
 
+    def _detection_card(self) -> QWidget:
+        """What finds the cuboids, on every page that does."""
+        box = card(self)
+        box.layout().addWidget(heading("Cuboid detection", 2))
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Detector"), 0, 0)
+        self.detector = combo_box(self)
+        for value, text in DETECTOR.items():
+            self.detector.addItem(text, value)
+        self.detector.currentIndexChanged.connect(lambda _i: self._edited())
+        grid.addWidget(self.detector, 0, 1, Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(muted_label("Classical finds every object, whatever "
+                                   "its size, without a model."), 1, 1)
+        grid.setColumnStretch(1, 1)
+        box.layout().addLayout(grid)
+        return box
+
     def _inference_card(self) -> QWidget:
         """Where the models run: see `core.vision.yolo`."""
         box = card(self)
@@ -644,6 +666,10 @@ class SettingsPage(QWidget):
         self.inference_device.setCurrentIndex(
             self.inference_device.findData(settings.inference_device))
         self.inference_device.blockSignals(False)
+        self.detector.blockSignals(True)
+        self.detector.setCurrentIndex(
+            self.detector.findData(settings.detector))
+        self.detector.blockSignals(False)
         self._show_inference()
         self.save_state.setText(
             self.session.settings_note
@@ -683,6 +709,7 @@ class SettingsPage(QWidget):
                            tip_cal_start_dy=round(self.tip_dy.value(), 3),
                            tip_cal_height_mm=round(self.tip_height.value(), 2),
                            inference_device=self.inference_device.currentData(),
+                           detector=self.detector.currentData(),
                            keys=self._typed_keys())
 
     def _edited(self) -> None:

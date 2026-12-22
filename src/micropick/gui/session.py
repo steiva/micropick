@@ -907,6 +907,7 @@ class Session(QObject):
             # Loaded for the old device; the next page that needs it loads
             # it again.
             self.detector.forget()
+        detector_changed = settings.detector != self.settings.detector
         self.settings, self.settings_note = settings, ""
         log.info("settings saved to %s", app_settings.settings_path())
         if (self.robot_address != address and self._api is not None
@@ -917,6 +918,17 @@ class Session(QObject):
             log.info("the robot is looked for at %s", self.robot_address)
             self.robot_state_changed.emit(self.robot_state)
         self.settings_changed.emit(settings)
+        if detector_changed and self.profile is not None:
+            self._use_detector(self.profile)
+            log.info("cuboids are found by: %s", settings.detector)
+            self.profile_changed.emit(self.profile)
+
+    def _use_detector(self, profile) -> None:
+        """The application's detector (`AppSettings.detector`) into the
+        picking settings everything reads. A copy, not the same object
+        changed: a run holds the one it started with."""
+        profile.picking = profile.picking.model_copy(
+            update={"detector": self.settings.detector})
 
     @property
     def open_cameras(self) -> list[str]:
@@ -984,6 +996,7 @@ class Session(QObject):
             raise
         self.profile_problem = None
         self.profile_problem_dir = None
+        self._use_detector(profile)
         self.profile = profile
         if not self.uses_mock_profile():
             store.remember_last_profile(profile.name)

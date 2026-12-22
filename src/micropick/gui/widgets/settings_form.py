@@ -38,8 +38,8 @@ from ..theme import SPACING
 from ..theme.factory import (Section, double_spin_box, heading, quiet_button,
                              spin_box)
 from .overlays import SheetWindow
-from .picking_fields import (ADVANCED_GROUPS, BIG_CHANGE, BOUNDS, DETECTOR,
-                             FIELDS, FLOATER_MODE,
+from .picking_fields import (ADVANCED_GROUPS, BIG_CHANGE, BOUNDS, FIELDS,
+                             FLOATER_MODE,
                              MAIN, MISS_POLICY, POLARITY, RUN, STEPS)
 
 __all__ = ["PickingSettingsSheet", "field_widget", "TROUBLE"]
@@ -49,9 +49,11 @@ __all__ = ["PickingSettingsSheet", "field_widget", "TROUBLE"]
 TROUBLE = "#f0a030"
 # Fields the schema has and `picking_fields` does not describe yet.
 OTHER = "Other"
+# Set elsewhere: the detector is the application's (`AppSettings.detector`).
+ELSEWHERE = frozenset({"detector"})
 LABEL_WIDTH = 230
 LABELS = {"miss_policy": MISS_POLICY, "floater_mode": FLOATER_MODE,
-          "detector": DETECTOR, "classical_polarity": POLARITY}
+          "classical_polarity": POLARITY}
 
 log = logging.getLogger(__name__)
 
@@ -310,8 +312,10 @@ class PickingSettingsSheet(SheetWindow):
 
     def _forms(self, config: PickingConfig) -> dict[str, QFormLayout]:
         """A form per group, every field of the schema in one of them: the
-        described ones in `FIELDS`' order, the rest under OTHER."""
-        fields = type(config).model_fields
+        described ones in `FIELDS`' order, the rest under OTHER. Those set
+        ELSEWHERE are left out, and `config` keeps their values."""
+        fields = {n: f for n, f in type(config).model_fields.items()
+                  if n not in ELSEWHERE}
         order = [n for n in FIELDS if n in fields] + [
             n for n in fields if n not in FIELDS]
         forms: dict[str, QFormLayout] = {}

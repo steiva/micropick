@@ -21,6 +21,10 @@ runs it) through ONNX Runtime - DirectML on Windows, so any GPU - and Auto
 measures each device that works on the first load and takes the faster
 (`core.vision.yolo`). `core.vision.onnx_yolo` gives ultralytics' own boxes:
 change its letterbox or NMS only together with a parity check.
+So is what finds the cuboids (`AppSettings.detector`: the trained model or
+the classical detector), for Picking, a run and Manual pick alike. The session
+puts it into the loaded profile's `PickingConfig.detector`; More settings
+does not show it.
 So are the tip calibration's (`AppSettings.tip_cal_*`: the mode, Auto or By
 hand, tip type, frames, verify, manual adjustment, the start offset dx, dy, the height the tip is
 measured at, refused at the start below a deck module's top).

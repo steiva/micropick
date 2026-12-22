@@ -36,7 +36,8 @@ def app():
 
 def test_every_field_has_a_row_and_all_of_them_edit(app):
     dialog = PickingSettingsDialog(PickingConfig())
-    assert set(dialog._rows) == set(PickingConfig.model_fields)
+    # The detector is the application's setting, not a row here.
+    assert set(dialog._rows) == set(PickingConfig.model_fields) - {"detector"}
     # A field the form cannot express is shown read-only rather than
     # dropped; today every one of them is editable, and this says so.
     assert all(row.editable for row in dialog._rows.values())

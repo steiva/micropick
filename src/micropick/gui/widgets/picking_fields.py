@@ -49,6 +49,7 @@ MISS_POLICY = {"keep_successful": "Deliver what was caught",
                "return_all": "Return everything if any was missed"}
 FLOATER_MODE = {"off": "Off", "observe": "Measure only",
                 "enforce": "Measure and avoid"}
+# The Settings page's words (`AppSettings.detector`); not a row of the sheet.
 DETECTOR = {"yolo": "Trained model (YOLO)",
             "classical": "Classical (any size)"}
 POLARITY = {"bright": "Bright on dark", "dark": "Dark on bright"}
@@ -58,11 +59,6 @@ Z_CALIBRATION = ("Set on the Picking page (Set the dish bottom).")
 # In MAIN's order, which is the order the dialog shows them in.
 FIELDS: dict[str, Field] = {
     # -- main -----------------------------------------------------------------
-    "detector": Field(
-        "Detector",
-        "Trained model: cuboids. Classical: every object, whatever its size, "
-        "without a model.",
-        MAIN),
     "vol": Field(
         "Volume per cuboid",
         "Volume aspirated per cuboid, and dispensed with it.",

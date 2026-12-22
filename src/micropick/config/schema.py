@@ -434,6 +434,9 @@ class PickingConfig(BaseModel):
     # needs no model and finds everything that stands out of the background,
     # whatever its size: for irregular pieces, which the model was not trained
     # on and whose large ones it misses.
+    # In the GUI this is `AppSettings.detector`, put here by the session when a
+    # profile is loaded or the setting changes: what picking.json says is not
+    # read there, and the picking settings' sheet does not show it.
     detector: Literal["yolo", "classical"] = "yolo"
     # Sizes from the pixel count and the scale where the object is, instead of
     # the contour's polygon at the dish center's scale, which reads cuboids

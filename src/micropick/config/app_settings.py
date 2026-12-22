@@ -95,6 +95,10 @@ class AppSettings(BaseModel):
         return self.tip_cal_start_dx, self.tip_cal_start_dy
 
     inference_device: Literal["auto", "cpu", "gpu"] = "auto"
+    # What finds the cuboids: "yolo" is the trained model, "classical" needs
+    # none and finds objects of any size (`core.vision.classical`). The
+    # session puts it into the loaded profile's `PickingConfig.detector`.
+    detector: Literal["yolo", "classical"] = "yolo"
     # The keys that drive the robot, where they differ from the defaults:
     # action id -> key in Qt's portable text (`gui.keys`).
     keys: dict[str, str] = Field(default_factory=dict)

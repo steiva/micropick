@@ -310,6 +310,22 @@ def test_the_inference_device_is_saved_and_the_detector_reloads(app, session,
     page.deleteLater()
 
 
+def test_the_cuboid_detector_is_the_applications(app, session, tmp_path):
+    profile = session.load_profile("mock")
+    a_run_holds = profile.picking
+    page = SettingsPage(session)
+    assert page.detector.currentData() == "yolo"
+    page.detector.setCurrentIndex(page.detector.findData("classical"))
+    page._save()
+    data = json.loads((tmp_path / "settings.json").read_text())
+    assert data["detector"] == "classical"
+    assert session.profile.picking.detector == "classical"
+    assert a_run_holds.detector == "yolo"         # a run keeps its own
+    # A profile's own file does not decide.
+    assert session.load_profile("mock").picking.detector == "classical"
+    page.deleteLater()
+
+
 def test_tip_calibration_by_hand_is_saved_and_grays_what_only_auto_uses(
         app, session, tmp_path):
     page = SettingsPage(session)

@@ -10,6 +10,10 @@ the third for fixes.
 
 ## Unreleased
 
+- A second way to find cuboids: the classical detector, which needs no model and
+  finds objects of any size. Settings, Cuboid detection chooses it for every task.
+- The program no longer closes by itself when two pages open the same camera at
+  once, which could happen just after the start.
 - Manual pick's Run opens with no tip on, to move the head and detect cuboids.
   What uses the tip (Aspirate, Dispense, Tip to) is gray until one is on. A tip
   that is on still has to be calibrated first.
