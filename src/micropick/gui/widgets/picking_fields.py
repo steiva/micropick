@@ -19,18 +19,19 @@ from dataclasses import dataclass
 
 __all__ = ["Field", "FIELDS", "BOUNDS", "BIG_CHANGE", "STEPS", "MAIN", "RUN",
            "ADVANCED_GROUPS", "MISS_POLICY",
-           "FLOATER_MODE"]
+           "FLOATER_MODE", "DETECTOR", "POLARITY"]
 
 MAIN = "Main"
 RUN = "Run"
 PICTURE = "The dish in the picture"
 DETECTION = "Detection model"
+CLASSICAL = "Classical detector"
 SHAPE = "Shape filters"
 BUBBLES = "Bubble filter"
 FLOATERS = "Floating cuboids"
 TIMING = "Timing, clips and checks"
 COORDINATES = "Coordinate destinations"
-ADVANCED_GROUPS = (PICTURE, DETECTION, SHAPE, BUBBLES, FLOATERS, TIMING,
+ADVANCED_GROUPS = (PICTURE, DETECTION, CLASSICAL, SHAPE, BUBBLES, FLOATERS, TIMING,
                    COORDINATES)
 
 
@@ -48,12 +49,20 @@ MISS_POLICY = {"keep_successful": "Deliver what was caught",
                "return_all": "Return everything if any was missed"}
 FLOATER_MODE = {"off": "Off", "observe": "Measure only",
                 "enforce": "Measure and avoid"}
+DETECTOR = {"yolo": "Trained model (YOLO)",
+            "classical": "Classical (any size)"}
+POLARITY = {"bright": "Bright on dark", "dark": "Dark on bright"}
 
 Z_CALIBRATION = ("Set on the Picking page (Set the dish bottom).")
 
 # In MAIN's order, which is the order the dialog shows them in.
 FIELDS: dict[str, Field] = {
     # -- main -----------------------------------------------------------------
+    "detector": Field(
+        "Detector",
+        "Trained model: cuboids. Classical: every object, whatever its size, "
+        "without a model.",
+        MAIN),
     "vol": Field(
         "Volume per cuboid",
         "Volume aspirated per cuboid, and dispensed with it.",
@@ -97,7 +106,17 @@ FIELDS: dict[str, Field] = {
         MAIN, "mm"),
     "minimum_distance": Field(
         "Minimum spacing",
-        "Cuboids with a neighbor closer than this are not picked.",
+        "Cuboids with a neighbor closer than this, center to center, are "
+        "not picked. Trained model only.",
+        MAIN, "mm"),
+    "min_edge_clearance_mm": Field(
+        "Minimum edge clearance",
+        "Objects with anything closer than this, edge to edge, are not "
+        "picked, debris included. Classical detector only.",
+        MAIN, "mm"),
+    "max_long_side_mm": Field(
+        "Longest object",
+        "Longer objects are not picked. Classical detector only.",
         MAIN, "mm"),
     "one_by_one": Field(
         "One cuboid per trip",
@@ -193,6 +212,33 @@ FIELDS: dict[str, Field] = {
         "Most detections",
         "Maximum boxes per picture.",
         DETECTION),
+
+    "corrected_area": Field(
+        "Corrected sizes",
+        "On: sizes from the pixel count and the local scale. Off: the older "
+        "sizes, several percent smaller. The classical detector always "
+        "corrects.",
+        DETECTION),
+
+    # -- classical ---------------------------------------------------------------
+    "classical_polarity": Field(
+        "Objects are",
+        "Brighter or darker than the background.",
+        CLASSICAL),
+    "classical_background_mm": Field(
+        "Background kernel",
+        "Width the background is averaged over; must be wider than the "
+        "largest piece.",
+        CLASSICAL, "mm"),
+    "classical_threshold_k": Field(
+        "Threshold factor",
+        "Object threshold, multiple of the picture's noise. Lower finds "
+        "fainter objects and more dust.",
+        CLASSICAL),
+    "classical_min_area_px": Field(
+        "Least object area",
+        "Smaller is debris: not picked, still an obstacle.",
+        CLASSICAL, "px"),
 
     # -- shape -------------------------------------------------------------------
     "otsu_pad": Field(
@@ -335,6 +381,11 @@ BOUNDS: dict[str, tuple[float, float]] = {
     "cuboid_size_threshold": (10, 5000),
     "failure_threshold": (0.05, 5.0),
     "minimum_distance": (0.0, 10.0),
+    "min_edge_clearance_mm": (0.0, 10.0),
+    "max_long_side_mm": (0.05, 10.0),
+    "classical_background_mm": (1.0, 30.0),
+    "classical_threshold_k": (1.0, 100.0),
+    "classical_min_area_px": (1, 10000),
     "well_offset_x": (-5.0, 5.0),
     "well_offset_y": (-5.0, 5.0),
     "deposit_offset_z": (0.0, 20.0),
@@ -378,6 +429,11 @@ STEPS: dict[str, float] = {
     "cuboid_size_threshold": 10,
     "failure_threshold": 0.05,
     "minimum_distance": 0.1,
+    "min_edge_clearance_mm": 0.1,
+    "max_long_side_mm": 0.05,
+    "classical_background_mm": 0.5,
+    "classical_threshold_k": 1.0,
+    "classical_min_area_px": 5,
     "well_offset_x": 0.1,
     "well_offset_y": 0.1,
     "deposit_offset_z": 0.1,

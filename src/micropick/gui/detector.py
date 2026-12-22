@@ -42,7 +42,7 @@ from PySide6.QtCore import QObject, Signal
 from .. import paths
 from ..config.schema import PickingConfig
 from ..core.calibration.pixel_map import PixelMap
-from ..core.vision import cuboids
+from ..core.vision import classical, cuboids
 from ..core.vision.standin import IS_STANDIN_NOTE, StandInDetector
 
 __all__ = ["DetectorService", "Detection", "STANDIN", "wanted_model"]
@@ -95,6 +95,11 @@ class Detection:
     counts: dict
     classified: bool
     standin: bool
+    # The classical detector made it (`core.vision.classical`), not the model:
+    # every screen that shows it says so.
+    classical: bool = False
+    # What that detector found and never picks: dust, glare, the rim.
+    debris: pd.DataFrame | None = None
     notes: list[str] = field(default_factory=list)
     # The measured table before the picking filters labelled it: what a
     # changed window is applied to again (`relabel`) without inference.
@@ -104,6 +109,19 @@ class Detection:
     timings: dict[str, float] = field(default_factory=dict)
 
     @property
+    def found(self) -> str:
+        """How many were found, for the picture's line."""
+        if self.classical:
+            return f"{len(self.df)} objects found · classical detector"
+        return f"{len(self.df)} cuboids found"
+
+    @property
+    def too_large(self) -> pd.DataFrame | None:
+        if not self.classified or "too_large" not in self.df:
+            return None
+        return self.df[self.df.too_large]
+
+    @property
     def summary(self) -> str:
         lines = [f"{len(self.boxes)} boxes, {len(self.df)} with a contour"]
         if self.classified:
@@ -111,7 +129,15 @@ class Detection:
                          f"isolated {len(self.isolated)}, "
                          f"bubbles {len(self.bubbles)}")
             lines.append("  ".join(f"{k} {v}" for k, v in self.counts.items()))
-        return "\n".join(lines + self.notes)
+            lines.append("outside each window (that one alone): " + ", ".join(
+                f"{name} {out} ({alone})" for name, (out, alone)
+                in cuboids.window_counts(self.df).items()))
+            lines.append(cuboids.size_shift(self.df))
+            truncated = (int(self.df.at_box_edge.sum())
+                         if "at_box_edge" in self.df else 0)
+            if truncated:
+                lines.append(f"{truncated} outlines cut by their box")
+        return "\n".join([line for line in lines if line] + self.notes)
 
 
 class DetectorService(QObject):
@@ -201,6 +227,8 @@ class DetectorService(QObject):
     def detect(self, frame: np.ndarray, cfg: PickingConfig,
                pixel_map=None) -> Detection:
         """Blocking: this is the inference. Use a Worker."""
+        if cfg.detector == "classical":
+            return self._detect_classical(frame, cfg, pixel_map)
         if self._model is None:
             raise RuntimeError("no detector loaded")
 
@@ -225,8 +253,43 @@ class DetectorService(QObject):
                              classified=False, standin=self.is_standin,
                              notes=notes, timings=timings)
 
-        df = cuboids.add_derived(df, one_d ** 2, one_d, cfg.circle_center)
+        df = cuboids.add_derived(df, one_d ** 2, one_d, cfg.circle_center,
+                                 PixelMap.from_config(pixel_map),
+                                 corrected=cfg.corrected_area)
         detection = self._labelled(boxes, confs, df, cfg, notes)
+        _lap(timings, "labels", start)
+        detection.timings = timings
+        return detection
+
+    def _detect_classical(self, frame, cfg, pixel_map) -> Detection:
+        """The same without the model. Its kernel and clearance are in
+        millimeters, so without a scale it finds nothing and says why."""
+        timings: dict[str, float] = {}
+        start = time.perf_counter()
+        log.info("%s", classical.describe(cfg))
+        notes = [classical.CLASSICAL_NOTE]
+        one_d = self._mm_per_px(frame, pixel_map, notes)
+        if one_d is None:
+            empty = pd.DataFrame()
+            return Detection(np.zeros((0, 4), np.float32),
+                             np.zeros(0, np.float32), empty, empty, empty,
+                             empty, {}, classified=False, standin=False,
+                             classical=True, notes=notes, timings=timings)
+        gray = (cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3
+                else frame)
+        pmap = PixelMap.from_config(pixel_map)
+        scene = classical.detect(gray, cfg, pmap)
+        start = _lap(timings, "classical", start)
+        boxes, confs = scene.boxes, np.full(len(scene.df), np.nan, np.float32)
+        if len(scene.df) == 0:
+            empty = scene.df
+            return Detection(boxes, confs, empty, empty, empty, empty, {},
+                             classified=False, standin=False, classical=True,
+                             debris=scene.debris, notes=notes, timings=timings)
+        df = cuboids.add_derived(scene.df, one_d ** 2, one_d,
+                                 cfg.circle_center, pmap, corrected=True)
+        detection = self._labelled(boxes, confs, df, cfg, notes,
+                                   debris=scene.debris, is_classical=True)
         _lap(timings, "labels", start)
         detection.timings = timings
         return detection
@@ -237,9 +300,12 @@ class DetectorService(QObject):
         if not detection.classified or detection.measured is None:
             return detection
         return self._labelled(detection.boxes, detection.confs,
-                              detection.measured, cfg, list(detection.notes))
+                              detection.measured, cfg, list(detection.notes),
+                              debris=detection.debris,
+                              is_classical=detection.classical)
 
-    def _labelled(self, boxes, confs, measured, cfg, notes) -> Detection:
+    def _labelled(self, boxes, confs, measured, cfg, notes, *, debris=None,
+                  is_classical: bool = False) -> Detection:
         labels = cuboids.label_rejections(measured, cfg)
         df = measured.join(labels)
 
@@ -254,7 +320,8 @@ class DetectorService(QObject):
         bubbles = df[df.is_bubble].copy()
         return Detection(boxes, confs, df, pickable, isolated, bubbles,
                          cuboids.reject_counts(df), classified=True,
-                         standin=self.is_standin, notes=notes,
+                         standin=self.is_standin and not is_classical,
+                         classical=is_classical, debris=debris, notes=notes,
                          measured=measured)
 
     @staticmethod

@@ -122,6 +122,16 @@ forget all of them: the dish has been stirred or handled, and a cuboid that
 stuck may not be stuck any more. Positions are all that link one frame's
 detections to the next, so "the same cuboid" is a detection within the
 miss radius (`verify_radius_px`) of where it was.
+
+Which detector
+--------------
+`PickingConfig.detector`: the model, or `core.vision.classical`, which needs
+none and finds every object whatever its size. Everything after the table is
+the same. The classical one also knows what is occupied, so after a pickup
+the two masks are compared: a cuboid whose place is still half occupied was
+not picked, though no detection may sit within the miss radius (it merged
+with a neighbor), and a neighbor that moved or went is logged. The log says
+which detector ran and with what, once at the start and on every frame.
 """
 
 from __future__ import annotations
@@ -134,6 +144,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from ..core.vision import classical
 from ..core.vision import cuboids as vision
 from ..core.vision import floaters
 from ..core.calibration.homography import Homography, HomographyError
@@ -228,6 +239,9 @@ _SHAKEABLE = _WAITING | {RobotState.DETECT_FLOATERS, RobotState.CAPTURE_FRAME,
 # How often the idle state looks to see whether it has been told to start. A step
 # of the waiting mechanism, not a parameter of the process, so it is not config.
 _IDLE_POLL_S = 0.1
+
+# The first cycles of a run log the older diameters beside the corrected ones.
+SIZE_SHIFT_CYCLES = 3
 
 
 def _clip_view(camera, crop: float | None = None
@@ -371,6 +385,9 @@ class PickingSession:
         # table exists, and a frame where that happened to everything has to be
         # tellable from one the filters emptied.
         self._boxes_seen = 0
+        # The classical detector's last frame, with its occupancy mask; None
+        # with the model.
+        self._scene: classical.Scene | None = None
         self._choice: pd.DataFrame | None = None
         self._world: list[tuple[float, float]] = []
         # Shakes done since cuboids were last found (AUTO_SHAKE's, not one
@@ -452,6 +469,7 @@ class PickingSession:
         # meniscus and shift every threshold the detector was tuned at, so they
         # go out for the length of the run and `close()` puts them back.
         self._lights_before = set_lights(self.robot, False)
+        self._log(self._detector_words())
 
     def _preflight(self) -> None:
         # Here rather than in DETECT_FLOATERS, so a configuration the session
@@ -646,6 +664,19 @@ class PickingSession:
         return df[df.is_bubble]
 
     @property
+    def too_large(self) -> pd.DataFrame:
+        """Objects too long for the tip (classical detector). Read-only."""
+        df = self.cuboid_df
+        if len(df) == 0 or "too_large" not in df:
+            return pd.DataFrame()
+        return df[df.too_large]
+
+    @property
+    def debris(self) -> pd.DataFrame | None:
+        """What is never picked and still in the way (classical detector)."""
+        return None if self._scene is None else self._scene.debris
+
+    @property
     def floater_table(self) -> pd.DataFrame | None:
         """The last floater measurement, scored, or None if none has run.
 
@@ -753,6 +784,7 @@ class PickingSession:
         self._show(self._frame, cuboid_df=self.cuboid_df,
                    pickable=self.pickable, isolated=self.isolated,
                    bubbles=self.bubbles,
+                   too_large=self.too_large, debris=self.debris,
                    chosen=self._choice, verify_radius=verify_radius)
 
     def _gate(self, pause, stop) -> None:
@@ -883,17 +915,25 @@ class PickingSession:
         plus enough room from its neighbours.
         """
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        roi = vision.roi_mask(gray, self.config, self._one_d_ratio)
-        boxes, confs = vision.detect_boxes(self.detector, frame, self.config)
-        df = vision.build_cuboid_df(
-            gray, boxes, confs, roi_mask=roi,
-            pad=self.config.otsu_pad, open_k=self.config.otsu_open_k,
-            bubble_core_r=self.config.bubble_core_r,
-            bubble_ring_window=self.config.bubble_ring_window,
-            bubble_min_area_px=self.config.bubble_min_area_px)
-        df = vision.add_derived(df, self._size_ratio, self._one_d_ratio,
-                                self.config.circle_center)
-        self._boxes_seen = len(boxes)
+        if self._is_classical:
+            self._scene = classical.detect(gray, self.config, self.pixel_map)
+            df = self._scene.df
+            self._boxes_seen = len(df)
+        else:
+            roi = vision.roi_mask(gray, self.config, self._one_d_ratio)
+            boxes, confs = vision.detect_boxes(self.detector, frame,
+                                               self.config)
+            df = vision.build_cuboid_df(
+                gray, boxes, confs, roi_mask=roi,
+                pad=self.config.otsu_pad, open_k=self.config.otsu_open_k,
+                bubble_core_r=self.config.bubble_core_r,
+                bubble_ring_window=self.config.bubble_ring_window,
+                bubble_min_area_px=self.config.bubble_min_area_px)
+            self._boxes_seen = len(boxes)
+        df = vision.add_derived(
+            df, self._size_ratio, self._one_d_ratio,
+            self.config.circle_center, self.pixel_map,
+            corrected=self._is_classical or self.config.corrected_area)
 
         if len(df) == 0:
             self.cuboid_df = df
@@ -915,6 +955,20 @@ class PickingSession:
         self.pickable = df[df.reject_reason.isin(("", "crowded"))].copy()
         self.isolated = df[df.reject_reason == ""].copy()
         self._log_detections()
+
+    @property
+    def _is_classical(self) -> bool:
+        return self.config.detector == "classical"
+
+    def _detector_words(self) -> str:
+        """Which detector runs and with what, for the log."""
+        if self._is_classical:
+            return (f"{classical.describe(self.config)} "
+                    f"({classical.CLASSICAL_NOTE})")
+        cfg = self.config
+        return (f"detector=yolo model={cfg.model_file or '-'} "
+                f"imgsz={cfg.yolo_imgsz} conf={cfg.yolo_conf:g} "
+                f"iou={cfg.yolo_iou:g} corrected_area={cfg.corrected_area}")
 
     def _detection_summary(self) -> dict:
         """What this frame showed and why each object was not used.
@@ -940,7 +994,7 @@ class PickingSession:
         rejected = vision.reject_counts(df)
         if len(df) and "reject_reason" in df and self._missed_spots:
             rejected["stuck"] = int((df.reject_reason == "stuck").sum())
-        return {"cycle": self._cycle, "boxes": self._boxes_seen,
+        return {"detector": self.config.detector, "cycle": self._cycle, "boxes": self._boxes_seen,
                 "detected": len(df), "rejected": rejected,
                 "bubbles": n_bubbles, "unmeasured": unmeasured}
 
@@ -966,9 +1020,17 @@ class PickingSession:
                  f"target={self.routine.current}")
         self._log(f"detections {stamp} boxes={s['boxes']} "
                   f"detected={s['detected']} bubbles={s['bubbles']} "
-                  f"unmeasured={s['unmeasured']} rejected={s['rejected']}")
+                  f"unmeasured={s['unmeasured']} rejected={s['rejected']} "
+                  f"detector={self.config.detector}")
 
         df = self.cuboid_df
+        if len(df):
+            truncated = int(df.at_box_edge.sum()) if "at_box_edge" in df else 0
+            self._log(f"windows {stamp} (outside, outside that one alone) "
+                      f"{vision.window_counts(df)} at_box_edge={truncated}")
+            # A few frames are enough to see how far the sizes moved.
+            if self._cycle <= SIZE_SHIFT_CYCLES:
+                self._log(f"sizes {stamp} {vision.size_shift(df)}")
         if len(df) == 0 or "core_ratio" not in df:
             return
         # only the rows that were actually measured: an unreadable object
@@ -1133,7 +1195,12 @@ class PickingSession:
             time.sleep(cfg.capture_settle_s)
 
         frame0 = self._fresh_frame()
-        boxes, confs = vision.detect_boxes(self.detector, frame0, cfg)
+        if self._is_classical:
+            boxes = classical.detect(cv2.cvtColor(frame0, cv2.COLOR_BGR2GRAY),
+                                     cfg, self.pixel_map).boxes
+            confs = np.ones(len(boxes), np.float32)
+        else:
+            boxes, confs = vision.detect_boxes(self.detector, frame0, cfg)
         keep = floaters.merge_duplicates(boxes, confs, center_frac=0.5)
         wins = floaters.make_windows(boxes[keep], frame0.shape,
                                      pad_frac=cfg.floater_pad_frac)
@@ -1459,6 +1526,7 @@ class PickingSession:
                 min_z_height=self.config.dish_bottom, force_direct=True)
         time.sleep(self.config.verify_settle_s)
         self._frame = self._fresh_frame()
+        before = self._scene
         self._run_pipeline(self._frame)
         # the chosen rows are the ones from before the pickup, so on this frame
         # they mark where each cuboid had to have gone from
@@ -1466,6 +1534,8 @@ class PickingSession:
 
         attempted = len(self._choice)
         missed_at = self._missed_at()
+        if self._is_classical:
+            missed_at = self._check_occupancy(before, missed_at)
         misses = sum(1 for m in missed_at if m is not None)
         held = attempted - misses
         current = self.routine.current
@@ -1500,6 +1570,25 @@ class PickingSession:
                            attempted=attempted, held=held,
                            missed=attempted - held, stuck=len(self.stuck_zones),
                            **self._detection_summary())
+
+    def _check_occupancy(self, before, missed_at: list) -> list:
+        """The occupancy mask before and after the pickup. `missed_at` with
+        the cuboids whose place is still occupied counted as missed too; what
+        changed around them is logged and decides nothing."""
+        there, changes = classical.changes_around(before, self._scene,
+                                                  self._choice)
+        stamp = self._cycle_stamp()
+        for line in changes:
+            self._log(f"occupancy {stamp} {line}")
+        out = []
+        for spot, occupied, (cx, cy) in zip(
+                missed_at, there, self._choice[["cX", "cY"]].values):
+            if occupied and spot is None:
+                self._log(f"occupancy {stamp} the place at ({cx:.0f}, "
+                          f"{cy:.0f}) px is still occupied: a miss")
+                spot = (float(cx), float(cy))
+            out.append(spot)
+        return out
 
     def _count_misses(self) -> int:
         """A miss is a chosen position where a cuboid still sits. Checked

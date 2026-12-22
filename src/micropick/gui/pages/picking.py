@@ -774,7 +774,7 @@ class PickingPage(QWidget):
         """The picture's line: how many cuboids the analysis found."""
         if self._detection is None:
             return []
-        return [f"{len(self._detection.df)} cuboids found"]
+        return [self._detection.found]
 
     def _draw_overlay(self) -> None:
         detection, profile = self._detection, self.session.profile
@@ -795,6 +795,7 @@ class PickingPage(QWidget):
             pickable=detection.pickable if detection.classified else None,
             isolated=detection.isolated if detection.classified else None,
             bubbles=detection.bubbles if detection.classified else None,
+            too_large=detection.too_large, debris=detection.debris,
             circle_center=cfg.circle_center if fits else None,
             circle_radius=cfg.circle_radius if fits else None))
 
@@ -1188,7 +1189,10 @@ class PickingPage(QWidget):
         lines = []
         found = view.overlays.get("cuboid_df")
         if found is not None and len(found):
-            lines.append(f"{len(found)} cuboids found")
+            classical = (picking is not None
+                         and picking.config.detector == "classical")
+            lines.append(f"{len(found)} objects found · classical detector"
+                         if classical else f"{len(found)} cuboids found")
         # Drawn on the picture too, in orange; see "A cuboid that will not
         # come up" in workflows.picking.
         stuck = len(view.overlays.get("stuck", ()))

@@ -429,6 +429,48 @@ class PickingConfig(BaseModel):
     yolo_iou: float = 0.80             # above default: touching cuboids labelled singly
     yolo_max_det: int = 600
 
+    # ---------------------- which detector ----------------------
+    # yolo is the trained model above. classical (core/vision/classical.py)
+    # needs no model and finds everything that stands out of the background,
+    # whatever its size: for irregular pieces, which the model was not trained
+    # on and whose large ones it misses.
+    detector: Literal["yolo", "classical"] = "yolo"
+    # Sizes from the pixel count and the scale where the object is, instead of
+    # the contour's polygon at the dish center's scale, which reads cuboids
+    # several percent small. The classical detector always measures so; off
+    # restores the older sizes for yolo, and the size window with them.
+    corrected_area: bool = True
+
+    # ---------------------- classical detection ----------------------
+    # bright: objects brighter than the background (dark field, this rig).
+    # dark: the reverse (brightfield); the frame is inverted.
+    classical_polarity: Literal["bright", "dark"] = "bright"
+    classical_background_mm: float = Field(default=6.0, gt=0)
+                                       # the background's median is taken over a
+                                       # disc this wide. It has to be wider than
+                                       # the largest piece, or the piece becomes
+                                       # its own background.
+    classical_threshold_k: float = Field(default=8.0, gt=0)
+                                       # an object is this many times the frame's
+                                       # own noise over the background. On 31
+                                       # saved dishes 8 left none of the model's
+                                       # objects out of the occupancy mask; 15
+                                       # left out 17 dim ones, one of them a
+                                       # cuboid. Sizes do not follow it.
+    classical_min_area_px: int = Field(default=25, ge=1)
+                                       # smaller is debris: never picked, and
+                                       # still an obstacle. 25 px is a piece of
+                                       # about 150 um.
+    max_long_side_mm: float = Field(default=0.8, gt=0)
+                                       # longer is too_large: the tip is 1 mm
+                                       # wide inside. Classical only.
+    min_edge_clearance_mm: float = Field(default=1.6, ge=0)
+                                       # from an object's edge to the edge of
+                                       # anything else, debris included. 1.6 is
+                                       # minimum_distance 2.0 for two cuboids of
+                                       # 400 um. Classical only; yolo keeps
+                                       # minimum_distance.
+
     # ---------------------- picking loop ----------------------
     max_batch: int = 10                # cap on cuboids aspirated before a deposit
     max_shake_retries: int = 3         # shakes with no isolated cuboids before

@@ -49,6 +49,11 @@ same. It is emitted after the class colours for the same reason — with the
 filter switched off a recognised bubble is still in `pickable` and `isolated`,
 and the recognition is the thing worth seeing.
 
+Light blue is an object too large for the tip, and gray is what is never picked
+and still in the way: dust, glare, the rim. Both come from the classical
+detector only, which finds objects of every size: one glance has to show that
+the robot knows about a large piece. Gray goes under everything.
+
 **Order is load-bearing.** `items` returns them in the order they must be drawn
 and a renderer must not sort them: the choice goes on top of the class colours
 it sits over, and magenta on top of both.
@@ -65,6 +70,7 @@ __all__ = ["annotate", "items", "draw", "Item", "Circle", "Rect", "Polyline",
            "Text", "draw_dish", "draw_contours", "draw_floaters",
            "draw_chosen", "draw_verify_zones", "draw_status",
            "ALL", "PICKABLE", "ISOLATED", "FLOATER", "BUBBLE", "CHOSEN", "STUCK",
+           "TOO_LARGE", "DEBRIS",
            "STATUS_BACKDROP", "FONT"]
 
 # BGR, throughout.
@@ -75,6 +81,8 @@ FLOATER = (0, 0, 255)        # red
 BUBBLE = (255, 0, 255)       # magenta
 CHOSEN = (255, 255, 255)     # white
 STUCK = (0, 140, 255)        # orange
+TOO_LARGE = (255, 160, 60)   # light blue
+DEBRIS = (150, 150, 150)     # gray
 STATUS_BACKDROP = (0, 0, 0)  # black
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -247,7 +255,7 @@ def _status_items(frame_shape, lines, color=ISOLATED, org=(10, 40),
 def items(frame_shape, *, cuboid_df=None, pickable=None, isolated=None,
           bubbles=None, chosen=None, verify_radius=None, floater_zones=(),
           circle_center=None, circle_radius=None, stuck=(), retry=(),
-          status_lines=()) -> list[Item]:
+          too_large=None, debris=None, status_lines=()) -> list[Item]:
     """The picking state as primitives, in frame coordinates.
 
     Same arguments as `annotate` except that the frame is replaced by its
@@ -258,12 +266,14 @@ def items(frame_shape, *, cuboid_df=None, pickable=None, isolated=None,
     """
     out: list[Item] = []
     out += _dish_items(circle_center, circle_radius)
+    out += _contour_items(debris, DEBRIS, thickness=1)
     out += _contour_items(cuboid_df, ALL)
     out += _contour_items(pickable, PICKABLE)
     out += _contour_items(isolated, ISOLATED)
     # after the class colours, because with the filter off a recognised bubble is
     # still pickable and would be painted over by them
     out += _contour_items(bubbles, BUBBLE)
+    out += _contour_items(too_large, TOO_LARGE, thickness=3)
     out += _floater_items(floater_zones)
     out += _spot_items(retry, "retry", 1)
     out += _spot_items(stuck, "stuck", 3)
@@ -310,7 +320,7 @@ def draw(frame: np.ndarray, primitives) -> np.ndarray:
 def annotate(frame, *, cuboid_df=None, pickable=None, isolated=None,
              bubbles=None, chosen=None, verify_radius=None, floater_zones=(),
              circle_center=None, circle_radius=None, stuck=(), retry=(),
-             status_lines=()) -> np.ndarray:
+             too_large=None, debris=None, status_lines=()) -> np.ndarray:
     """Return a copy of `frame` with the picking state drawn on it.
 
     Every argument is optional, so this works before the first detection as well
@@ -334,6 +344,7 @@ def annotate(frame, *, cuboid_df=None, pickable=None, isolated=None,
                       circle_center=circle_center,
                       circle_radius=circle_radius,
                       stuck=stuck, retry=retry,
+                      too_large=too_large, debris=debris,
                       status_lines=status_lines))
 
 
