@@ -1994,7 +1994,8 @@ class ManualPage(QWidget):
                 self._frame_shape, cuboid_df=detection.df,
                 pickable=detection.pickable if detection.classified else None,
                 isolated=detection.isolated if detection.classified else None,
-                bubbles=detection.bubbles if detection.classified else None)
+                bubbles=detection.bubbles if detection.classified else None,
+                too_large=detection.too_large, debris=detection.debris)
         self.view.set_overlay_items(items)
 
     def _refresh(self) -> None:
@@ -2047,7 +2048,7 @@ class ManualPage(QWidget):
             return [self._working + "…"]
         lines = []
         if self._cuboids is not None:
-            found = f"{len(self._cuboids.df)} cuboids found"
+            found = self._cuboids.found
             if self._bins is not None:
                 found += f" · {self._bins.inside} in size"
             lines.append(found)
