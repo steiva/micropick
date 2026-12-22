@@ -62,6 +62,30 @@ def test_it_opens_the_camera_once(app, session):
     session.close_camera("over")
 
 
+def test_two_pages_never_open_one_device_at_the_same_time(app, session,
+                                                          monkeypatch):
+    """Each page has an opener of its own. Two opens of one device at once
+    crash the process in DirectShow."""
+    real, opens = session._open_mock_camera, []
+
+    def slow(label, resolution=None):
+        opens.append(label)
+        time.sleep(0.3)
+        return real(label, resolution)
+
+    monkeypatch.setattr(session, "_open_mock_camera", slow)
+    first, second, opened = CameraOpener(session), CameraOpener(session), []
+    first.opened.connect(opened.append)
+    second.opened.connect(opened.append)
+    first.ensure("over")
+    second.ensure("over")
+    settle(app, lambda: len(opened) == 2)
+
+    assert opened == ["over", "over"]              # both pages are answered
+    assert opens == ["over"]                       # by one open
+    session.close_camera("over")
+
+
 def test_a_failure_is_not_retried_until_it_is_forgotten(app, session,
                                                         monkeypatch):
     opener = CameraOpener(session)

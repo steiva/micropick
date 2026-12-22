@@ -488,6 +488,9 @@ class Session(QObject):
         # Set by shutdown: a camera a worker was still opening is closed as
         # it arrives, not left grabbing (`_keep_open`).
         self._shut = False
+        # One lock per label, held while that camera opens (`open_camera`);
+        # `_open_lock` guards the table of them.
+        self._opening: dict[str, threading.RLock] = {}
         self._open_lock = threading.Lock()
         # See preview_camera: set in a worker, closed from the window.
         self._preview = None
@@ -2283,14 +2286,29 @@ class Session(QObject):
         profile's mode. Given, a camera open in another mode is closed and
         opened again in that one: the picking run's clips want the lower
         camera fast, the pipette calibration wants it in the mode it was
-        measured in."""
+        measured in.
+
+        One label opens once at a time: a second worker (another page shown
+        while the first still opens it) waits and is handed the same camera.
+        Two DirectShow opens of one device at once corrupt the heap, and the
+        process dies with 0xc0000374 and nothing in the log."""
         if self.profile is None:
             raise SessionError("load a profile before opening a camera")
+        with self._open_lock:
+            opening = self._opening.setdefault(label, threading.RLock())
+        with opening:
+            camera, new = self._open_one(label, resolution)
+        if new:
+            self.camera_opened.emit(label)
+        return camera
+
+    def _open_one(self, label: str, resolution):
+        """(camera, whether it was opened now), under the label's lock."""
         existing = self._open.get(label)
         if existing is not None:
             if (resolution is None
                     or tuple(existing.resolution) == tuple(resolution)):
-                return existing
+                return existing, False
             log.info("camera %r: reopening %dx%d -> %dx%d", label,
                      *existing.resolution, *resolution)
             self.close_camera(label)
@@ -2305,19 +2323,10 @@ class Session(QObject):
                 verbose=False)
 
         self._keep_open(camera)
-        with self._open_lock:
-            other = self._open.get(label)
-            if other is None:
-                self._open[label] = camera
-        if other is not None:
-            # Opened meanwhile by another worker (a page shown while another
-            # opens it): one camera per label, so this one goes.
-            camera.close()
-            return other
+        self._open[label] = camera
         log.info("camera %r open at %dx%d%s", label, *camera.resolution,
                  f", view crop {camera.crop:g}" if camera.crop != 1.0 else "")
-        self.camera_opened.emit(label)
-        return camera
+        return camera, True
 
     def _open_mock_camera(self, label: str, resolution=None):
         """A synthetic ArUco scene rendered from the mock robot's own pose.
