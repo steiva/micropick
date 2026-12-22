@@ -2656,3 +2656,55 @@ def test_no_field_takes_the_keyboard_as_the_page_opens(app, page):
     # It would take the robot's keys with it.
     for field in (page.volume, page.flow_rate, page.above_bottom):
         assert field.focusPolicy() == Qt.FocusPolicy.ClickFocus
+
+
+# -- with no tip on ------------------------------------------------------------
+
+
+def test_with_no_tip_on_what_uses_it_is_gray_and_the_camera_moves(
+        app, page, session):
+    from micropick.config.labware import resolve_definition
+    from micropick.gui.pages.manual import FROM
+    _calibrate(session)
+    session.profile_changed.emit(session.profile)
+    session.load_labware(
+        resolve_definition("corning_96_wellplate_360ul_flat"), 5)
+    _open_upper(app, page, session)
+    robot_free(page.session, page.jog)
+    _over_the_deck(app, page, session)
+    session.remember("trough", (120.0, 130.0, 30.0))
+    page.points_list.choose("trough")
+    for source in range(len(FROM)):
+        page.source.set_current(source)
+        page._source_changed()
+        assert not page.aspirate_button.isEnabled()
+    for control in (page.aspirate_on_click, page.aspirate_in_place,
+                    page.dispense_in_place, page.dispense_button,
+                    page.tip_to_target, page.tip_to_button,
+                    page.tip_crosshair_button):
+        assert not control.isEnabled()
+        assert control.toolTip() == "Put a tip on first."
+    assert page.cuboid_button.isEnabled()
+    assert page.camera_to_button.isEnabled()
+    assert page.retract_button.isEnabled()
+    page.camera_to_button.click()
+    robot_free(page.session, page.jog)
+    assert _xy(session) == pytest.approx((110.0, 135.0), abs=0.05)
+
+
+def test_a_click_only_moves_the_camera_with_no_tip_on(app, page, session):
+    """Aspirate as soon as I click left on, and the tip since dropped."""
+    from micropick.gui.pages.manual import FROM
+    _calibrate(session)
+    session.profile_changed.emit(session.profile)
+    _open_upper(app, page, session)
+    robot_free(page.session, page.jog)
+    _over_the_deck(app, page, session)
+    page.source.set_current(FROM.index("By clicking"))
+    page.aspirate_on_click.setChecked(True)
+    before = _xy(session)
+    config = session.profile.calibration.pixel_map
+    page._clicked(config.cu + 100, config.cv)
+    robot_free(page.session, page.jog)
+    assert _xy(session) != pytest.approx(before, abs=0.05)
+    assert session.in_tip == 0 and not page._picks

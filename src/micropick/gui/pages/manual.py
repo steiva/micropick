@@ -141,8 +141,9 @@ summary and the field's tooltip say which (#89, #133). From:
   center first
   (`WellPicker`), and its well, a click on the plate in real proportions.
 
-Aspirate is enabled once there is a source - By clicking always has one, so
-there it is enabled whenever a tip is on and the robot is free. It goes
+Aspirate is enabled with a tip on, the robot free and a source chosen - By
+clicking always has one. With no tip on, all that uses it is gray and the page
+still moves the camera and detects cuboids. It goes
 there (through the jog panel's `run_job`, after the jog envelope's check)
 and aspirates (`Session.aspirate`); the spot is a past pick. Refused
 unless the robot reports a tip on.
@@ -369,6 +370,7 @@ CLICK_MOVES = ("Camera", "Tip")
 
 
 TIP_EMPTY = "The tip is empty. Aspirate first."
+NO_TIP = "Put a tip on first."
 RETRACT_TIP = "Raise the tip to the travel height"
 # The Points card's list, and three rows of chips under "At a point".
 POINTS_LIST_PX = 280
@@ -979,7 +981,9 @@ class ManualPage(QWidget):
         sentence."""
         self.height_sentence.setText(self._target_height_words())
         if self.session.in_tip <= 0:
-            self.dispense_card.set_summary(TIP_EMPTY, warn=True)
+            self.dispense_card.set_summary(
+                TIP_EMPTY if self.session.tip.attached is True else NO_TIP,
+                warn=True)
             return
         part = self._part()
         self.dispense_card.set_summary(" · ".join((
@@ -1610,7 +1614,7 @@ class ManualPage(QWidget):
         if session.robot is None:
             return "Robot not connected."
         if session.tip.attached is not True:
-            return "Put a tip on first."
+            return NO_TIP
         return ""
 
     def _liquid_amount(self) -> tuple[float, float]:
@@ -1827,7 +1831,8 @@ class ManualPage(QWidget):
         if why:
             self.jog.refuse(f"Not reachable: {why}.")
             return
-        if hand and self.aspirate_on_click.isChecked():
+        if (hand and self.aspirate_on_click.isChecked()
+                and self.session.tip.attached is True):
             self._aspirate_by_hand(aim=xy)
             return
         log.info("%s", "; ".join([what] + notes))
@@ -2002,15 +2007,15 @@ class ManualPage(QWidget):
         self._refresh_memo_buttons()
         has_robot = self.session.robot is not None
         free = not self.session.robot_lease.busy
-        source = self._source()
-        if source is not None and source[0] == "hand":
-            # Nothing to choose: a tip on and the robot free is enough.
-            self.aspirate_button.setEnabled(
-                has_robot and self.session.tip.attached is True and free)
-        else:
-            self.aspirate_button.setEnabled(has_robot and source is not None
-                                            and free)
-        ready = has_robot and self.session.tip.attached is True and free
+        tip = self.session.tip.attached is True
+        ready = has_robot and tip and free
+        # By clicking is a source by itself: nothing to choose.
+        self.aspirate_button.setEnabled(ready and self._source() is not None)
+        self.aspirate_on_click.setEnabled(tip)
+        for control in (self.aspirate_button, self.aspirate_on_click,
+                        self.aspirate_in_place, self.dispense_in_place,
+                        self.dispense_button):
+            control.setToolTip("" if tip else NO_TIP)
         self.aspirate_in_place.setEnabled(ready)
         self.dispense_in_place.setEnabled(ready and self.session.in_tip > 0)
         reason = self.session.not_free
@@ -2018,8 +2023,8 @@ class ManualPage(QWidget):
         self.retract_button.setToolTip(reason or RETRACT_TIP)
         target = self._target()
         self.dispense_button.setText(self._dispense_text(target))
-        self.dispense_button.setEnabled(has_robot and target is not None
-                                        and self.session.in_tip > 0 and free)
+        self.dispense_button.setEnabled(ready and target is not None
+                                        and self.session.in_tip > 0)
         self._show_tip_to(target, ready)
         set_primary(self.aspirate_button, self.session.in_tip <= 0)
         set_primary(self.dispense_button, self.session.in_tip > 0)
@@ -2035,7 +2040,7 @@ class ManualPage(QWidget):
             words, Qt.TextElideMode.ElideRight, TIP_TO_PX - TIP_TO_PADDING_PX))
         button.setEnabled(ready and target is not None)
         button.setToolTip(
-            "Put a tip on first." if self.session.tip.attached is not True
+            NO_TIP if self.session.tip.attached is not True
             else self.session.not_free
             or f"{words}. Nothing is dispensed.")
 

@@ -10,6 +10,9 @@ the third for fixes.
 
 ## Unreleased
 
+- Manual pick's Run opens with no tip on, to move the head and detect cuboids.
+  What uses the tip (Aspirate, Dispense, Tip to) is gray until one is on. A tip
+  that is on still has to be calibrated first.
 - A plate's measured well center follows the tip. It was found with one tip, and
   the next one sits differently on the pipette; its X and Y are now shifted by the
   difference between the two tip calibrations, in every task. Where one of the

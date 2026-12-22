@@ -30,7 +30,10 @@ on its first step not done that is not optional. Manual pick is Deck →
 Tip → Well center → Dish bottom → Run, the same steps whatever is chosen (#131,
 `tasks.steps(task)`): Well center and Dish bottom are optional there
 (`tasks.optional`), Dish bottom still dimmed under its banner without the position
-over the dish, Next working, and Run needs only the Deck and the Tip. An optional
+over the dish, Next working, and Run needs only the Deck, and a tip that is on
+calibrated ("Calibrate the tip first."). With no tip on Run opens all the same, to
+move the head and detect cuboids, and Next passes the Tip step
+(`tasks._without_a_tip`); the task still opens on Tip then. An optional
 step's number has a dashed ring in the StepBar until it is done, the current step's
 too, in the room the chip has (#129, `tasks.MARKED_OPTIONAL`, a list of its own:
 Manual's Run can be passed and has no ring). Finish by hand opens Run. The last step of every

@@ -1,5 +1,14 @@
 # Manual pick
 
+### With no tip on
+
+Run opens with no tip on (`tasks._without_a_tip`), for the head and the
+camera: the jog pad, Retract, a click on the picture, Camera to, Look at, Detect
+cuboids and the points work. What sends the tip somewhere or moves liquid is
+gray, "Put a tip on first.": Aspirate from any source, Aspirate as soon as I
+click (a click then only moves the camera), Dispense, In place, every Tip to and
+Tip to crosshair. A tip that is on but not calibrated still dims the page.
+
 ### Manual pick drives the robot from the picture
 
 On Manual pick's Run step (`pages.manual`, MANUAL.md) a **single

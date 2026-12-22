@@ -267,5 +267,10 @@ def test_the_empty_tip_warning_is_read_whole_with_a_well_chosen(
         resolve_definition("corning_96_wellplate_360ul_flat"), 5)
     _settle(app, page)
     summary = page.dispense_card.summary
+    assert summary.full == "Put a tip on first."
+    assert summary.text() == summary.full
+    session.load_labware(resolve_definition("opentrons_96_tiprack_300ul"), 10)
+    session.pick_up_tip(10, "A1")
+    _settle(app, page)
     assert summary.full == "The tip is empty. Aspirate first."
     assert summary.text() == summary.full

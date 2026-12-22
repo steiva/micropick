@@ -213,7 +213,7 @@ def test_work_is_an_optional_step_never_done(session):
     _fill_deck(session)
     work = tasks.step_state(session, "manual", "work")
     assert not work.done and work.optional
-    assert work.need.key == "tip"
+    assert work.need is None
 
 
 def test_liquids_well_center_is_optional_and_done_when_all_are_measured(
@@ -365,7 +365,7 @@ def test_liquids_run_is_done_by_a_run_to_its_end(session):
     ("auto", "plan", "plate", "deck"),
     ("auto", "picking", "step", "tip"),
     ("manual", "dish_bottom", "step", "tip"),
-    ("manual", "work", "step", "tip"),
+    ("manual", "work", None, None),
     ("manual", "well_center", "step", "tip"),
     ("auto", "well_center", "step", "tip"),
     ("liquid", "well_center", "step", "tip"),
@@ -452,9 +452,25 @@ def test_auto_picks_dish_bottom_stays_required(session):
     assert not tasks.step_state(session, "auto", "dish_bottom").optional
 
 
-def test_run_waits_only_for_the_deck_and_the_tip(session, monkeypatch):
+def test_manuals_run_opens_and_its_tip_is_passed_with_no_tip_on(session):
+    _connect(session)
+    session.load_profile("mock")
+    assert tasks.step_state(session, "manual", "work").need.key == "deck"
+    _plate_on_deck(session)
+    assert tasks.step_state(session, "manual", "work").need is None
+    tip = tasks.step_state(session, "manual", "tip")
+    assert tip.optional and not tip.done
+    for task in ("auto", "liquid"):
+        assert not tasks.step_state(session, task, "tip").optional
+
+
+def test_manuals_run_waits_for_a_tip_that_is_on_to_be_calibrated(
+        session, monkeypatch):
     _with_a_plate(session)
-    assert tasks.step_state(session, "manual", "work").need.key == "tip"
+    _tip_on(session)
+    need = tasks.step_state(session, "manual", "work").need
+    assert need.text == "Calibrate the tip first."
+    assert not tasks.step_state(session, "manual", "tip").optional
     _past_the_tip(session, monkeypatch)
     assert tasks.step_state(session, "manual", "work").need is None
 

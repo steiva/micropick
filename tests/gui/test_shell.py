@@ -215,7 +215,7 @@ def test_next_is_enabled_when_the_step_is_done_and_marks_it(app, window):
     window.footer.next.click()
     assert window.step == "tip"
     assert _chips(window)[0] == ("Deck", True)
-    assert not window.footer.next.isEnabled()      # no tip calibrated
+    assert window.footer.next.isEnabled()          # passed with no tip on
     _tip_calibrated(window)
     assert _chips(window)[1] == ("Tip", True)
     assert window.footer.next.isEnabled()
@@ -263,6 +263,19 @@ def test_manual_pick_opens_on_run_with_only_the_deck_and_the_tip(app, window):
     assert window.step == "work"
     assert [title for title, _done in _chips(window)] == [
         "Deck", "Tip", "Well center", "Dish bottom", "Run"]
+    assert window.manual_page.isEnabled() and not window.dim.isVisible()
+
+
+def test_manual_pick_reaches_run_by_next_with_no_tip_on(app, window):
+    from micropick.config.labware import resolve_definition
+    _connect(app, window)
+    window.session.load_labware(
+        resolve_definition("opentrons_96_tiprack_300ul"), 10)
+    window.home.tiles["manual"].clicked.emit()
+    assert window.step == "tip"
+    for step in ("well_center", "dish_bottom", "work"):
+        window.footer.next.click()
+        assert window.step == step
     assert window.manual_page.isEnabled() and not window.dim.isVisible()
 
 

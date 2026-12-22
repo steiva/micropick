@@ -313,7 +313,7 @@ Users do not need several profiles.
   task's steps never change with what is chosen. Next is enabled on an optional
   step, and a task never opens on one. Manual pick's Dish bottom is dimmed under
   its banner without the position over the dish, Next still working, and its Run
-  needs only Deck and Tip.
+  needs only Deck, and a tip that is on calibrated; with no tip on it opens too.
 - **Liquid's Tip step has no calibration** (liquid does not use the camera).
   The step is done when any tip is on.
 - **"Done" is computed from session state, never stored as "visited".** Reuse

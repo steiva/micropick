@@ -42,8 +42,10 @@ of it (#130).
 
 Manual pick's steps are the same whatever is chosen (#131). Well center
 and Dish bottom are optional there, Dish bottom staying dimmed under its
-banner without the position over the dish, and Run needs only the Deck and
-the Tip. The plate chosen on Well center (`Session.chosen_plate`) is no
+banner without the position over the dish, and Run needs only the Deck,
+and a tip that is on calibrated. With no tip on, Run opens for the camera
+and the head, and the Tip step can be passed (`_without_a_tip`); what uses
+the tip is gray on the page. The plate chosen on Well center (`Session.chosen_plate`) is no
 need of any step.
 """
 
@@ -96,7 +98,7 @@ class Need:
 class StepState:
     done: bool
     need: Need | None  # the first need not met, or None
-    optional: bool = False
+    optional: bool = False   # Next goes past it, done or not
 
 
 _ROBOT = Need("robot", "robot", "The robot is not connected.")
@@ -186,8 +188,18 @@ _NEEDS = {
 
 _PLATE_NEEDED = {"plan"}
 
+
+def _without_a_tip(session, task: str) -> bool:
+    """Manual pick with no tip known to be on: its Run moves the head and
+    detects cuboids all the same. A tip that is on has to be calibrated: the
+    page would send it by the offset of another one."""
+    return task == "manual" and session.tip.attached is not True
+
+
 def _needs(session, task: str, step: str) -> list[Need]:
     robot, earlier, setup = _NEEDS[step]
+    if step == "work" and _without_a_tip(session, task):
+        earlier = tuple(s for s in earlier if s != "tip")
     if task == "liquid" and step == "tip":
         setup = ()
     out = [_ROBOT] if robot else []
@@ -279,4 +291,5 @@ def step_state(session, task: str, step: str) -> StepState:
             and session.tip.attached is True):
         need = _TIP_CALIBRATION
     return StepState(_done(session, task, step), need,
-                     optional(task, step))
+                     optional(task, step)
+                     or (step == "tip" and _without_a_tip(session, task)))

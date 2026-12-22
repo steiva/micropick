@@ -2717,3 +2717,10 @@ From `docs/dev/agents/gui-audit-2026-11-11.md`, section 5, with what the fixes
   on the Deck step: its groups go with it. Load a layout twice: its groups are
   there once, those made by hand stay. Put the same wells into two steps: they
   are cut into two colors, and the tooltip names the other step.
+
+- [ ] **Manual pick with no tip on.**
+  Next goes from Tip to Run. The arrows, a click on the picture, Camera to and
+  Detect cuboids work, the bare nozzle staying at the travel height on every move
+  across the deck; Aspirate, Dispense, In place and every Tip to are gray, A and D
+  say "Put a tip on first.". Failure: a move across the deck is refused as out of
+  bounds in Z.

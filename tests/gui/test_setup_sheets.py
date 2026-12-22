@@ -719,7 +719,8 @@ def test_the_tip_steps_footer_follows_the_calibration(
     page = window.tip_calibration_page
     _wait(app, lambda: _robot_free(window))
     assert footer.sentence.text() == "Put a tip on, then calibrate it."
-    assert not footer.next.isEnabled()
+    # Manual pick goes on with no tip on; one that is on is calibrated.
+    assert footer.next.isEnabled() == (task == "manual")
     page.take_button.click()
     _wait(app, lambda: footer.sentence.text() == "Calibrate the tip to go on."
           and _robot_free(window))
@@ -737,7 +738,7 @@ def test_the_tip_steps_footer_follows_the_calibration(
     page.drop_button.click()
     _wait(app, lambda: footer.sentence.text()
           == "Put a tip on, then calibrate it.")
-    assert not footer.next.isEnabled()
+    assert footer.next.isEnabled() == (task == "manual")
     assert footer.sentence.styleSheet() == ""
 
 
